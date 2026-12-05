@@ -9,6 +9,17 @@ Status = Literal["submitted", "verified", "void"]
 Money = Decimal
 
 
+class TxnFileBrief(BaseModel):
+    """Just enough for the photo viewer; full metadata stays on GET /transactions/{id}/files."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    f1FID: int
+    f1FileName: str
+    available: bool
+    contentUrl: str | None = None
+
+
 class TransactionCreate(BaseModel):
     """Staff form submit. The store comes from the scanned QR code."""
 
@@ -59,6 +70,7 @@ class TransactionOut(BaseModel):
     storeName: str
     employeeName: str
     fileCount: int
+    files: list[TxnFileBrief] = []  # lets the photo viewer skip GET /{tid}/files
 
 
 class SummaryRow(BaseModel):

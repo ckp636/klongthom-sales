@@ -3,7 +3,7 @@ from typing import Literal
 
 from sqlalchemy import Sequence, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.personnel import Personnel
 from app.models.store import Store
@@ -11,7 +11,9 @@ from app.models.transaction import Transaction
 from app.schemas.transaction import SummaryRow, TransactionCreate, TransactionUpdate
 
 _SHIFT_LETTER = {"morning": "M", "afternoon": "A", "evening": "E"}
-_LOAD = (selectinload(Transaction.store), selectinload(Transaction.personnel), selectinload(Transaction.files))
+# store + personnel are many-to-one: JOIN them into the main query (no extra round trips);
+# files is one-to-many: one batched SELECT for the whole list.
+_LOAD = (joinedload(Transaction.store), joinedload(Transaction.personnel), selectinload(Transaction.files))
 _REPORT_NUMBER = Sequence("seq_t1ReportNo")
 
 

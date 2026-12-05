@@ -24,7 +24,7 @@ os.environ.update(
     DB_HOST="invalid.test", DB_USER="e2e", DB_PASSWORD="e2e", DB_NAME="e2e",
     SESSION_SECRET="e2e-session-secret-" * 3, SESSION_COOKIE_SECURE="false",
     QR_HMAC_SECRET=QR_SECRET, LINE_CHANNEL_ID="12345", CRON_SECRET="e2e-cron",
-    DEV_LOGIN_ENABLED="false", PASSWORD_LOGIN_ENABLED="true", ALLOW_MANUAL_STORE_PICK="true",
+    DEV_LOGIN_ENABLED="false", PASSWORD_LOGIN_ENABLED="true", ALLOW_MANUAL_STORE_PICK="true", DB_WARM_CONNECTIONS="0",
     CORS_ORIGINS=f'["{ORIGIN}"]',
 )
 sys.path.insert(0, str(ROOT / "backend"))
