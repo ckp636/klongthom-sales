@@ -18,3 +18,5 @@ _work/
 # test tooling
 tests/node_modules/
 tests/e2e/screenshots/
+.vercel
+.env*

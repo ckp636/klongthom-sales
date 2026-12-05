@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.database import warm_pool
 from app.routers import auth, files, maintenance, personnel, stores, transactions
 
 app = FastAPI(
@@ -48,6 +49,11 @@ app.include_router(personnel.router, prefix=settings.API_PREFIX)
 app.include_router(transactions.router, prefix=settings.API_PREFIX)
 app.include_router(files.router, prefix=settings.API_PREFIX)
 app.include_router(maintenance.router, prefix=settings.API_PREFIX)
+
+
+@app.on_event("startup")
+def _warm_db():
+    warm_pool(settings.DB_WARM_CONNECTIONS)
 
 
 @app.get("/health")

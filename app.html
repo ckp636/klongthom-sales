@@ -148,7 +148,7 @@
                   <div style="font-size:12.5px; color:#9AA39D; text-align:center;">บัญชีทดลอง / ฝึกใช้งาน</div>
                   <input type="text" autocomplete="username" placeholder="ชื่อผู้ใช้" value="{{loginUser}}" onChange="{{setLoginUser}}" style="width:100%; font-size:16px; padding:13px 14px; border-radius:12px; border:1.5px solid #DDD5C4; background:#fff; color:#1E2A26; font-family:inherit;"/>
                   <input type="password" autocomplete="current-password" placeholder="รหัสผ่าน" value="{{loginPass}}" onChange="{{setLoginPass}}" style="width:100%; font-size:16px; padding:13px 14px; border-radius:12px; border:1.5px solid #DDD5C4; background:#fff; color:#1E2A26; font-family:inherit;"/>
-                  <div onClick="{{doPasswordLogin}}" style="width:100%; background:#0E7C66; color:#fff; font-size:16px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:pointer;">เข้าสู่ระบบ</div>
+                  <div onClick="{{doPasswordLogin}}" style="{{passwordLoginBtnStyle}}">{{passwordLoginLabel}}</div>
                   <sc-if value="{{hasLoginError}}" hint-placeholder-val="{{false}}">
                     <div style="background:#FBEFEA; border:1px solid #F0CFC2; color:#B0432F; font-size:14px; font-weight:700; padding:10px 12px; border-radius:10px; text-align:center;">{{loginError}}</div>
                   </sc-if>
@@ -402,7 +402,10 @@
         <div style="font-size:12px; color:#B3A98F; flex-shrink:0;">–</div>
         <div onClick="{{openAdminPickerTo}}" style="background:#FAF6EF; border:1.5px solid #DDD5C4; border-radius:10px; padding:8px 14px; font-size:13.5px; font-weight:600; color:{{atDateColor}}; cursor:pointer; white-space:nowrap;">{{atDateLabel}}</div>
         <sc-if value="{{hasAdminDateFilter}}" hint-placeholder-val="{{true}}">
-          <div onClick="{{clearAdminDateFilter}}" style="font-size:13px; font-weight:700; color:#0E7C66; cursor:pointer; flex-shrink:0;">ล้าง</div>
+          <div onClick="{{clearAdminDateFilter}}" style="font-size:13px; font-weight:700; color:#0E7C66; cursor:pointer; flex-shrink:0; padding:9px 4px;">ล้าง</div>
+          <sc-if value="{{hasAdminRangeDays}}" hint-placeholder-val="{{true}}">
+            <div style="font-size:12.5px; font-weight:700; color:#4E5854; background:#F1EDE1; padding:5px 10px; border-radius:100px; white-space:nowrap; flex-shrink:0;">{{adminRangeDaysLabel}}</div>
+          </sc-if>
         </sc-if>
         <div style="flex:1;"></div>
         <div style="display:flex; gap:6px; background:#FAF6EF; padding:4px; border-radius:100px;">
@@ -521,13 +524,13 @@
             </div>
           </div>
         </div>
-        <div style="background:#fff; borde:1px solid #EEE8DB; border-radius:16px; padding:20px; overflow-x:auto;">
+        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:20px; overflow-x:auto;">
           <div style="font-size:15px; font-weight:800; color:#1E2A26; margin-bottom:14px;">รายละเอียดยอดขายรายพนักงาน</div>
           <table style="width:100%; border-collapse:collapse; min-width:620px;">
             <thead>
               <tr style="text-align:left; border-bottom:2px solid #F0EBDF;">
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">พนักงาน</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนครั้งที่ส่ง</th>
+                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
@@ -539,7 +542,7 @@
               <sc-for list="{{empPagedRows}}" as="g" hint-placeholder-count="5">
                 <tr style="border-bottom:1px solid #F5F1E7;">
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:700; color:#1E2A26;">{{g.employee}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.count}}</td>
+                  <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
@@ -595,7 +598,7 @@
             <thead>
               <tr style="text-align:left; border-bottom:2px solid #F0EBDF;">
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">ร้านค้า</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนครั้งที่ส่ง</th>
+                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
@@ -607,7 +610,7 @@
               <sc-for list="{{storePagedRows}}" as="g" hint-placeholder-count="5">
                 <tr style="border-bottom:1px solid #F5F1E7;">
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:700; color:#1E2A26;">{{g.storeLabel}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.count}}</td>
+                  <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
@@ -949,6 +952,7 @@ class Component extends DCLogic {
     loginUser: '',
     loginPass: '',
     loginError: '',
+    loggingIn: false,
     passwordFormOpen: false,
     detailNotice: '',
     historyNotice: '',
@@ -1017,7 +1021,7 @@ class Component extends DCLogic {
 
   componentWillUnmount() {
     this.stopScan();
-    this._dataRequest++;
+    this._appliedRequest = ++this._dataRequest;  // drops every load still in flight
     this._photoRequest++;
     if (this._previewUrl) URL.revokeObjectURL(this._previewUrl);
     this.clearViewedPhotos();
@@ -1088,6 +1092,7 @@ class Component extends DCLogic {
     const username = this.state.loginUser.trim(), password = this.state.loginPass;
     if (!username || !password) { this.setState({ loginError: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' }); return; }
     this._loginBusy = true;
+    this.setState({ loggingIn: true });
     this.setState({ apiError: '', loginError: '' });
     try {
       const session = await this.api('/auth/login-password', { method: 'POST', body: { username, password } });
@@ -1099,7 +1104,7 @@ class Component extends DCLogic {
         ? 'พิมพ์ด้วยแป้นภาษาไทยอยู่ — สลับเป็นภาษาอังกฤษแล้วลองใหม่'
         : (error.message || 'เข้าสู่ระบบไม่สำเร็จ') });
     }
-    finally { this._loginBusy = false; }
+    finally { this._loginBusy = false; this.setState({ loggingIn: false }); }
   };
 
   applyLogin = async ({ personnel, manualStorePick }) => {
@@ -1118,7 +1123,7 @@ class Component extends DCLogic {
       date: txn.t1Date, storeCode: txn.storeCode, storeName: txn.storeName,
       period: { morning: 'เช้า', afternoon: 'เย็น', evening: 'ค่ำ' }[txn.t1Shift],
       cash: Number(txn.t1Cash), transfer: Number(txn.t1Transfer), expense: Number(txn.t1Expense),
-      note: txn.t1Note || '', status: txn.t1Status, fileCount: txn.fileCount,
+      note: txn.t1Note || '', status: txn.t1Status, fileCount: txn.fileCount, files: txn.files,
       time: new Date(txn.t1CreatedAt.endsWith('Z') ? txn.t1CreatedAt : txn.t1CreatedAt + 'Z')
         .toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }),
     };
@@ -1136,14 +1141,18 @@ class Component extends DCLogic {
         this.api('/transactions/'), this.api('/stores/'),
         admin ? this.api('/personnel/') : Promise.resolve([]),
       ]);
-      if (request !== this._dataRequest) return;
+      // A quicker tap may already have started a newer load: still show this result unless
+      // a newer one has landed, so a fast admin never stares at an empty screen meanwhile.
+      if (request < (this._appliedRequest || 0)) return;
+      this._appliedRequest = request;
       const reports = transactions.map(txn => this.adaptTransaction(txn));
       const storeRows = stores.map(st => ({ id: st.s7Sid, code: st.s7Code, name: st.s7Name, active: st.s7Status }));
       const currentStore = storeRows.find(st => st.code === this.state.storeCode);
       this.setState({
         allHistory: reports, submissionsToday: reports, stores: storeRows, personnel,
         storeStatus: Object.fromEntries(storeRows.map(st => [st.code, st.active])),
-        ...(currentStore && { storeName: currentStore.name }), loading: false,
+        ...(currentStore && { storeName: currentStore.name }),
+        ...(request === this._dataRequest && { loading: false }),
       });
     } catch (error) {
       if (request !== this._dataRequest) return;
@@ -1295,6 +1304,7 @@ class Component extends DCLogic {
   doLogin = async (role = 'staff') => {
     if (this._loginBusy) return;
     this._loginBusy = true;
+    this.setState({ loggingIn: true });
     this.setState({ apiError: '' });
     try {
       let session;
@@ -1309,11 +1319,11 @@ class Component extends DCLogic {
       }
       await this.applyLogin(session);
     } catch (error) { this.showError(error); }
-    finally { this._loginBusy = false; }
+    finally { this._loginBusy = false; this.setState({ loggingIn: false }); }
   };
 
   resetSession = (message = '') => {
-    this._dataRequest++;
+    this._appliedRequest = ++this._dataRequest;  // drops every load still in flight
     this._photoRequest++;
     this.clearPhoto();
     this.clearViewedPhotos();
@@ -1409,13 +1419,14 @@ class Component extends DCLogic {
   clearAdminDateFilter = () => { this.setState({ adminDateFrom: '', adminDateTo: '' }); this.loadData(); };
   setAdminView = (v) => this.setState({ adminView: v });
 
-  viewPhoto = async (sub) => {
+  viewPhoto = async (sub, { fresh = false } = {}) => {
     const request = ++this._photoRequest;
     this.clearViewedPhotos();
     const urls = [];
     this.setState({ photoModalSub: sub, photoFiles: [], photoLoading: true });
     try {
-      const files = await this.api(`/transactions/${sub.id}/files`);
+      // the list arrives with the report; ask the server again only after an upload
+      const files = (!fresh && Array.isArray(sub.files)) ? sub.files : await this.api(`/transactions/${sub.id}/files`);
       const photos = [];
       for (const file of files) {
         if (request !== this._photoRequest) break;
@@ -1527,7 +1538,7 @@ class Component extends DCLogic {
         return;
       }
       this.clearPhoto();
-      await this.viewPhoto(sub);
+      await this.viewPhoto(sub, { fresh: true });
       await this.loadData();
     } catch (error) { this.showError(error); }
     finally { this._submitBusy = false; this.setState({ submitting: false }); }
@@ -1746,6 +1757,11 @@ class Component extends DCLogic {
     const totalToday = totalCashToday + totalTransferToday - totalExpenseToday;
 
     const isSingleDay = !!s.adminDateFrom && s.adminDateFrom === s.adminDateTo;
+    // Days in the chosen range; an open end runs to today / back to the first report on file.
+    const rangeFrom = s.adminDateFrom || allSubmissions.reduce((m, r) => (!m || r.date < m ? r.date : m), '');
+    const rangeTo = s.adminDateTo || this.bangkokDate();
+    const adminRangeDays = rangeFrom && rangeTo >= rangeFrom
+      ? Math.round((Date.parse(rangeTo + 'T00:00:00Z') - Date.parse(rangeFrom + 'T00:00:00Z')) / 86400000) + 1 : 0;
     const reportedCodes = new Set(adminFiltered.map(x => x.storeCode));
     const notReportedStores = isSingleDay
       ? s.stores.filter(st => st.active && !reportedCodes.has(st.code)).map(st => ({ label: `${st.code} ${st.name}` }))
@@ -1753,23 +1769,23 @@ class Component extends DCLogic {
 
     const empMap = new Map();
     adminFiltered.forEach(r => {
-      const e = empMap.get(r.pid) || { pid: r.pid, employee: r.employee, count: 0, cash: 0, transfer: 0, expense: 0 };
-      e.count += 1; e.cash += r.cash; e.transfer += r.transfer; e.expense += (r.expense || 0);
+      const e = empMap.get(r.pid) || { pid: r.pid, employee: r.employee, dates: new Set(), cash: 0, transfer: 0, expense: 0 };
+      e.dates.add(r.date); e.cash += r.cash; e.transfer += r.transfer; e.expense += (r.expense || 0);
       empMap.set(r.pid, e);
     });
     const groupedByEmployee = [...empMap.values()]
-      .map(g => ({ ...g, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
+      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
       .sort((a, b) => (b.cash + b.transfer - b.expense) - (a.cash + a.transfer - a.expense));
 
     const storeMap = new Map();
     adminFiltered.forEach(r => {
       const key = r.storeCode;
-      const g = storeMap.get(key) || { storeCode: r.storeCode, storeLabel: `${r.storeCode} ${r.storeName}`, count: 0, cash: 0, transfer: 0, expense: 0 };
-      g.count += 1; g.cash += r.cash; g.transfer += r.transfer; g.expense += (r.expense || 0);
+      const g = storeMap.get(key) || { storeCode: r.storeCode, storeLabel: `${r.storeCode} ${r.storeName}`, dates: new Set(), cash: 0, transfer: 0, expense: 0 };
+      g.dates.add(r.date); g.cash += r.cash; g.transfer += r.transfer; g.expense += (r.expense || 0);
       storeMap.set(key, g);
     });
     const groupedByStore = [...storeMap.values()]
-      .map(g => ({ ...g, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
+      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
       .sort((a, b) => (b.cash + b.transfer - b.expense) - (a.cash + a.transfer - a.expense));
 
     // Pagination + detail modals
@@ -1832,7 +1848,7 @@ class Component extends DCLogic {
       const isHovered = s.empTooltip?.key === g.pid;
       return {
         label: g.employee.split(' ')[0],
-        countLabel: `(${g.count})`,
+        countLabel: `(${g.days} วัน)`,
         valueDisplay: fmt(net),
         netBarStyle: `width:100%; height:${netH.toFixed(1)}px; border-radius:8px 8px 0 0; background:${isHovered ? '#0B6453' : '#0E7C66'}; flex-shrink:0; transition:background 0.1s;`,
         expBarStyle: `width:100%; height:${Math.max(0, expH).toFixed(1)}px; border-radius:${expH > 1 ? '0 0 4px 4px' : '0'}; background:${isHovered ? '#D97006' : '#F97316'}; flex-shrink:0; transition:background 0.1s;`,
@@ -2093,6 +2109,8 @@ class Component extends DCLogic {
       totalFormDisplay: fmt(cashNum + transferNum - expenseNum),
       note: s.note, setNote: this.setNote,
       hasLoginError: !!s.loginError, loginError: s.loginError,
+      passwordLoginLabel: s.loggingIn ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ',
+      passwordLoginBtnStyle: `width:100%; background:#0E7C66; color:#fff; font-size:16px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:${s.loggingIn ? 'wait' : 'pointer'}; opacity:${s.loggingIn ? 0.7 : 1}; transition:opacity .15s;`,
       showPasswordToggle: s.passwordLoginOn && !s.passwordFormOpen, showPasswordForm: s.passwordLoginOn && s.passwordFormOpen,
       openPasswordForm: this.openPasswordForm,
       showSlowLoading: s.loading && s.loadingSlow, loginUser: s.loginUser, loginPass: s.loginPass,
@@ -2166,6 +2184,7 @@ class Component extends DCLogic {
       lineTooltipColor: s.lineTooltip?.color || '#0E7C66',
 
       hasAdminDateFilter: !!(s.adminDateFrom || s.adminDateTo), clearAdminDateFilter: this.clearAdminDateFilter,
+      hasAdminRangeDays: adminRangeDays > 0, adminRangeDaysLabel: `${adminRangeDays} วัน`,
       openAdminPickerFrom: () => this.openAdminPicker('from'),
       openAdminPickerTo: () => this.openAdminPicker('to'),
       closeAdminPicker: this.closeAdminPicker,

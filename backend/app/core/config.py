@@ -57,5 +57,8 @@ class Settings(BaseSettings):
     # LINE login stays the normal way in; keep this off unless needed.
     PASSWORD_LOGIN_ENABLED: bool = False
 
+    # Connections opened in the background at startup (0 = off).
+    DB_WARM_CONNECTIONS: int = Field(3, ge=0, le=10)
+
 
 settings = Settings()

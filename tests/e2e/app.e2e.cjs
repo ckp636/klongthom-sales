@@ -314,6 +314,22 @@ test('staff: QR link opens the form; a forged QR is refused', async () => {
   await ctx.close();
 });
 
+test('login button shows progress at once on a slow network', async () => {
+  const ctx = await browser.newContext({ viewport: PHONE, locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
+  await ctx.route('**/api/auth/login-password', async r => { await new Promise(res => setTimeout(res, 1500)); await r.continue(); });
+  const page = await openApp(PHONE, APP, ctx);
+  await tap(page, 'เข้าสู่ระบบ');
+  await tap(page, 'เข้าด้วยบัญชีทดลอง / ฝึกใช้งาน');
+  await page.getByPlaceholder('ชื่อผู้ใช้').fill('staff01');
+  await page.getByPlaceholder('รหัสผ่าน').fill('demo1234');
+  await tap(page, 'เข้าสู่ระบบ', 'last');
+  await page.getByText('กำลังเข้าสู่ระบบ...').waitFor({ state: 'visible', timeout: 500 });
+  await audit(page, '03c-logging-in');
+  await settle(page); await page.waitForTimeout(1500);
+  assert.match(await text(page), /สตาฟ หนึ่ง/, 'logged in after the delay');
+  await ctx.close();
+});
+
 test('loading message: hidden when fast, shown only when slow', async () => {
   const ctx = await browser.newContext({ viewport: PHONE, locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
   const page = await openApp(PHONE, APP, ctx);

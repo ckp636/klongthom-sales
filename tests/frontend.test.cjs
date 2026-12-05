@@ -146,6 +146,30 @@ test('late data response cannot restore data after logout', async () => {
   assert.equal(c.state.personnelId, null);
 });
 
+test('an earlier load still fills the screen while a newer one is pending, never over it', async () => {
+  const releases = [];
+  const { c } = setup(async url => url.endsWith('/transactions/') ? new Promise(r => releases.push(r)) : response([]));
+  form(c);
+  const first = c.loadData();
+  const second = c.loadData();  // e.g. the user tapped another screen before the first load returned
+  releases[0](response([txn]));
+  await first;
+  assert.equal(c.state.allHistory.length, 1);
+  assert.equal(c.state.loading, true);  // the newer load is still running
+  releases[1](response([]));
+  await second;
+  assert.equal(c.state.allHistory.length, 0);
+  assert.equal(c.state.loading, false);
+
+  const third = c.loadData();
+  const fourth = c.loadData();
+  releases[3](response([]));
+  await fourth;
+  releases[2](response([txn]));  // older answer arriving last is ignored
+  await third;
+  assert.equal(c.state.allHistory.length, 0);
+});
+
 test('manual store picker shows only when the server allows it', async () => {
   const { c } = setup(async () => response([]));
   assert.equal(c.renderVals().manualPickAllowed, false);
@@ -189,11 +213,30 @@ test('Bangkok midnight and decimal amounts retain their meaning', async () => {
   assert.equal(calls.length, 0);
 });
 
+test('admin tables count report days, and the date filter shows how many days it spans', () => {
+  const { c } = setup();
+  form(c);
+  const at = (id, date, shift) => c.adaptTransaction({ ...txn, t1TID: id, t1Date: date, t1Shift: shift });
+  Object.assign(c.state, {
+    isAdminUser: true, adminDateFrom: '2026-11-01', adminDateTo: '2026-11-07',
+    allHistory: [at(1, '2026-11-02', 'morning'), at(2, '2026-11-02', 'evening'), at(3, '2026-11-05', 'morning')],
+  });
+  let v = c.renderVals();
+  assert.equal(v.empPagedRows[0].days, 2, 'two shifts on one day count once');
+  assert.equal(v.storePagedRows[0].days, 2);
+  assert.equal(v.adminRangeDaysLabel, '7 วัน');
+  assert.equal(v.hasAdminRangeDays, true);
+  Object.assign(c.state, { adminDateFrom: '', adminDateTo: '2026-11-05' });  // open start: first report on file
+  assert.equal(c.renderVals().adminRangeDaysLabel, '4 วัน');
+  Object.assign(c.state, { adminDateFrom: '2026-11-08', adminDateTo: '2026-11-07' });
+  assert.equal(c.renderVals().hasAdminRangeDays, false);
+});
+
 test('personnel management includes staff with no reports; names are not IDs', () => {
   const { c } = setup();
   form(c);
   Object.assign(c.state, {
-    isAdminUser: true, adminDateFrom: '', adminDateTo: '',
+    isAdminUser: true, adminDateFrom: '', adminDateTo: '', historyDateFrom: '', historyDateTo: '',
     selectedHistoryEmployee: '1',
     personnel: [{ ...person, p7Status: true }, { ...person, p7PID: 2, p7Status: true }],
     allHistory: [c.adaptTransaction(txn), c.adaptTransaction({ ...txn, t1TID: 43, t1Pid: 2 })],
