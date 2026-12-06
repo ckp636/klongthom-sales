@@ -4,16 +4,17 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.personnel import Personnel
-from app.repositories import personnel_repo, transaction_repo
+from app.repositories import personnel_repo, store_repo, transaction_repo
 from app.schemas.log import LogCreate
 from app.schemas.personnel import PersonnelOut
 from app.schemas.store import StoreOut
 from app.services import log_service
-from app.services.security import hash_password, verify_password
+from app.services.security import hash_password, verify_password, verify_qr
 from app.services.auth_service import (
     CurrentPerson, Database, clear_session, issue_session, verify_line_token,
 )
@@ -23,6 +24,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class LoginRequest(BaseModel):
     id_token: str = Field(min_length=1, max_length=8192)
+    # the store QR the person arrived with: lets a first-time LINE user join as staff
+    storeCode: str | None = Field(None, max_length=20)
+    qrSig: str | None = Field(None, max_length=64)
 
 
 class PasswordLoginRequest(BaseModel):
@@ -55,6 +59,7 @@ class LoginResponse(BaseModel):
     store: StoreOut | None = None  # home store, if the person has one
     lastStore: StoreOut | None = None  # store of their latest report, else home store: the default
     manualStorePick: bool = False  # settings.ALLOW_MANUAL_STORE_PICK
+    registered: bool = False  # this login created the account (first LINE login at a store QR)
 
 
 def _finish_login(db: Session, person: Personnel, method: str, request: Request, response: Response,
@@ -75,6 +80,8 @@ def _finish_login(db: Session, person: Personnel, method: str, request: Request,
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             f"บัญชีนี้ไม่ได้ใช้งานเกิน {settings.LOGIN_INACTIVE_DAYS} วัน จึงถูกระงับ กรุณาติดต่อผู้ดูแลระบบ")
     person.p7LastLogin = datetime.now(timezone.utc).replace(tzinfo=None)
+    if person.p7FirstLogin is None:
+        person.p7FirstLogin = person.p7LastLogin
     db.flush()
     log_service.write(db, LogCreate(
         l9Type="audit", l9Module="auth", l9Action="login",
@@ -101,12 +108,39 @@ def login(body: LoginRequest, request: Request, response: Response, db: Database
     line = verify_line_token(body.id_token)
     person = personnel_repo.get_by_line_uid(db, line.user_id)
     if not person:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "ไม่พบบัญชีผู้ใช้ กรุณาติดต่อผู้ดูแลระบบ")
+        person = _register_at_store(db, line, body, request)
+        result = _finish_login(db, person, "line", request, response)
+        result.registered = True
+        return result
     extra = {}
     if line.display_name and line.display_name != person.p7LineName:
         extra = {"lineName": line.display_name, "oldLineName": person.p7LineName}
         person.p7LineName = line.display_name
     return _finish_login(db, person, "line", request, response, extra)
+
+
+def _register_at_store(db: Session, line, body: LoginRequest, request: Request) -> Personnel:
+    """First LINE login: anyone holding a valid store QR joins as staff, no approval step."""
+    store = store_repo.get_by_code(db, body.storeCode) if body.storeCode else None
+    if not store or not store.s7Status or not verify_qr(store.s7Code, store.s7QrVer, body.qrSig):
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            "ยังไม่มีบัญชีผู้ใช้ — สแกน QR Code ของร้านด้วย LINE เพื่อเริ่มใช้งานครั้งแรก")
+    try:
+        with db.begin_nested():
+            person = personnel_repo.create_from_line(db, line.user_id, line.display_name, store.s7Sid)
+    except IntegrityError:  # the same person registered in a parallel request
+        person = personnel_repo.get_by_line_uid(db, line.user_id)
+        if not person:
+            raise
+        return person
+    log_service.write(db, LogCreate(
+        l9Type="audit", l9Module="personnel", l9Action="register", l9Page="/login",
+        l9Component="btn_line_login", l9Pid=person.p7PID, l9Sid=store.s7Sid,
+        l9RefTable="mod7$_Personnel", l9RefID=person.p7PID,
+        l9NewVal={"p7EmpCode": person.p7EmpCode, "p7FName": person.p7FName, "p7Role": "staff",
+                  "p7Sid": store.s7Sid, "via": "store_qr"},
+    ), request)
+    return person
 
 
 @router.post("/login-dev", response_model=LoginResponse)

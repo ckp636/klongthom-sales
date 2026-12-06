@@ -202,6 +202,20 @@ test('login starts at the last store; a scanned QR wins; no QR memory and no man
   assert.equal(c.state.screen, 'form');
 });
 
+test('LINE login sends the scanned store QR, so a first-time user can join', async () => {
+  const { c, context, calls } = setup(async (url) => url.endsWith('/auth/login')
+    ? response({ personnel: person, registered: true, lastStore: { s7Code: 'A3', s7Name: 'สาม' } })
+    : response([]), 'klongthom.example');
+  context.liff = { init: async () => {}, isLoggedIn: () => true, getIDToken: () => 'id-token', logout() {} };
+  c.handleQrResult('https://klongthom.example/app?shop=A3&sig=sig-a3');
+  await c.doLogin();
+  const login = calls.find(([url]) => url.endsWith('/auth/login'));
+  assert.deepEqual(JSON.parse(login[1].body), { id_token: 'id-token', storeCode: 'A3', qrSig: 'sig-a3' });
+  assert.equal(c.state.personnelId, 1);
+  assert.equal(c.state.storeCode, 'A3');
+  assert.equal(c.state.screen, 'form');
+});
+
 test('manual store picker shows only when the server allows it', async () => {
   const { c } = setup(async () => response([]));
   assert.equal(c.renderVals().manualPickAllowed, false);

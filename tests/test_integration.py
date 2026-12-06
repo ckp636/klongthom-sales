@@ -214,6 +214,64 @@ class IntegrationTests(unittest.TestCase):
             db.get(Store, 1).s7Status = False
         self.assertEqual(self.client.get("/api/auth/me").json()["lastStore"]["s7Code"], "B2", "closed store skipped")
 
+    def line_login(self, uid, **body):
+        claims = {"iss": "https://access.line.me", "aud": settings.LINE_CHANNEL_ID, "sub": uid,
+                  "name": "น้องใหม่", "exp": datetime.now(timezone.utc).timestamp() + 60}
+        with patch("app.services.auth_service.httpx.post") as verify:
+            verify.return_value.status_code = 200
+            verify.return_value.json.return_value = claims
+            return self.client.post("/api/auth/login", json={"id_token": "t", **body})
+
+    def test_first_line_login_at_a_store_qr_creates_a_staff_account(self):
+        refused = self.line_login("U-new")
+        self.assertEqual(refused.status_code, 404, "no QR: no account")
+        self.assertIn("สแกน QR Code ของร้าน", refused.json()["detail"])
+        self.assertEqual(self.line_login("U-new", storeCode="A1", qrSig="forged").status_code, 404)
+
+        joined = self.line_login("U-new", storeCode="A1", qrSig=qr_sig("A1", 1))
+        self.assertEqual(joined.status_code, 200, joined.text)
+        body = joined.json()
+        self.assertTrue(body["registered"])
+        me = body["personnel"]
+        self.assertEqual((me["p7Role"], me["p7FName"], me["p7LineName"], me["p7Sid"]), ("staff", "น้องใหม่", "น้องใหม่", 1))
+        self.assertIsNotNone(me["p7FirstLogin"])
+        self.assertEqual(body["lastStore"]["s7Code"], "A1", "starts at the store they scanned")
+        with self.session() as db:
+            self.assertTrue(db.scalars(select(Log).where(Log.l9Action == "register", Log.l9Pid == me["p7PID"])).first())
+
+        self.client.post("/api/auth/logout")
+        again = self.line_login("U-new").json()  # later logins need no QR; first login is kept
+        self.assertFalse(again["registered"])
+        self.assertEqual(again["personnel"]["p7PID"], me["p7PID"])
+        self.assertEqual(again["personnel"]["p7FirstLogin"], me["p7FirstLogin"])
+
+    def test_staff_only_ever_see_their_own_records(self):
+        self.login(2)
+        theirs = self.submit().json()["t1TID"]
+        self.assertEqual(self.client.post(f"/api/transactions/{theirs}/files",
+                                          files={"file": ("p.jpg", image_bytes(), "image/jpeg")}).status_code, 201)
+        fid = self.client.get(f"/api/transactions/{theirs}/files").json()[0]["f1FID"]
+        self.client.post("/api/auth/logout")
+
+        self.login(1)
+        mine = self.submit().json()["t1TID"]
+        listed = self.client.get("/api/transactions/", params={"pid": 2, "include_void": True}).json()
+        self.assertEqual([t["t1TID"] for t in listed], [mine], "pid filter cannot widen a staff list")
+        for method, url, kwargs in [
+            ("get", f"/api/transactions/{theirs}", {}),
+            ("patch", f"/api/transactions/{theirs}", {"json": {"t1Note": "x"}}),
+            ("get", f"/api/transactions/{theirs}/files", {}),
+            ("get", f"/api/transactions/{theirs}/files/{fid}/content", {}),
+            ("post", f"/api/transactions/{theirs}/files", {"files": {"file": ("p.jpg", image_bytes(), "image/jpeg")}}),
+        ]:
+            self.assertEqual(getattr(self.client, method)(url, **kwargs).status_code, 404, f"{method} {url}")
+        for method, url in [("get", "/api/transactions/summary?group_by=store"), ("get", "/api/personnel/"),
+                            ("get", "/api/personnel/2"), ("post", f"/api/transactions/{theirs}/verify"),
+                            ("get", "/api/stores/1/qr")]:
+            self.assertEqual(getattr(self.client, method)(url).status_code, 403, f"{method} {url}")
+        me = self.client.get("/api/auth/me").json()["personnel"]
+        self.assertEqual(me["p7PID"], 1)
+
     def test_dev_login_not_on_vercel(self):
         with patch.dict(os.environ, {"VERCEL": "1"}):
             self.assertEqual(self.client.post("/api/auth/login-dev", json={"p7PID": 3}).status_code, 404)
