@@ -175,6 +175,45 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(self.client.post("/api/auth/login", json={"id_token": "bad"}).status_code, 401)
         self.assertEqual(self.client.post("/api/auth/login", json={"line_user_id": "line1"}).status_code, 422)
 
+    def test_unused_account_is_suspended_at_login_until_an_admin_reactivates_it(self):
+        from sqlalchemy import update
+        old = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=settings.LOGIN_INACTIVE_DAYS + 1)
+        with self.session.begin() as db:
+            db.execute(update(Personnel).where(Personnel.p7PID == 2)
+                       .values(p7LastLogin=old, p7UpdatedAt=old, p7CreatedAt=old))
+        self.login(3)
+        listed = {p["p7PID"]: p for p in self.client.get("/api/personnel/").json()}
+        self.assertTrue(listed[2]["p7Inactive"], "admins see who will be refused")
+        self.assertFalse(listed[1]["p7Inactive"])
+        self.client.post("/api/auth/logout")
+
+        refused = self.client.post("/api/auth/login-dev", json={"p7PID": 2})
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("ไม่ได้ใช้งานเกิน", refused.json()["detail"])
+        with self.session() as db:
+            self.assertFalse(db.get(Personnel, 2).p7Status, "suspension survives the refused request")
+            self.assertTrue(db.scalars(select(Log).where(Log.l9Action == "suspend_inactive", Log.l9Pid == 2)).first())
+        self.assertEqual(self.client.post("/api/auth/login-dev", json={"p7PID": 2}).json()["detail"],
+                         "บัญชีนี้ถูกระงับ กรุณาติดต่อผู้ดูแลระบบ")
+
+        self.login(3)  # admin turns it back on: that edit counts as activity
+        self.assertEqual(self.client.patch("/api/personnel/2", json={"p7Status": True}).status_code, 200)
+        self.client.post("/api/auth/logout")
+        self.login(2)
+
+    def test_login_defaults_to_the_store_of_the_latest_report(self):
+        self.login()
+        self.assertIsNone(self.client.get("/api/auth/me").json()["lastStore"], "no reports, no home store")
+        with self.session.begin() as db:
+            db.add(Store(s7Sid=2, s7Code="B2", s7Name="ร้านสอง", s7QrVer=1, s7Status=True))
+            db.get(Personnel, 1).p7Sid = 2
+        self.assertEqual(self.client.get("/api/auth/me").json()["lastStore"]["s7Code"], "B2", "home store")
+        self.assertEqual(self.submit().status_code, 201)  # reports at A1
+        self.assertEqual(self.client.get("/api/auth/me").json()["lastStore"]["s7Code"], "A1", "latest report wins")
+        with self.session.begin() as db:
+            db.get(Store, 1).s7Status = False
+        self.assertEqual(self.client.get("/api/auth/me").json()["lastStore"]["s7Code"], "B2", "closed store skipped")
+
     def test_dev_login_not_on_vercel(self):
         with patch.dict(os.environ, {"VERCEL": "1"}):
             self.assertEqual(self.client.post("/api/auth/login-dev", json={"p7PID": 3}).status_code, 404)

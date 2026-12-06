@@ -170,6 +170,38 @@ test('an earlier load still fills the screen while a newer one is pending, never
   assert.equal(c.state.allHistory.length, 0);
 });
 
+test('login starts at the last store; a scanned QR wins; no QR memory and no manual pick: scan', async () => {
+  const lastStore = { s7Code: 'B2', s7Name: 'ร้านสอง' };
+  const memory = new Map();
+  const storage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) };
+
+  let { c, context } = setup(async () => response([]));
+  context.localStorage = storage;
+  await c.applyLogin({ personnel: person, lastStore });
+  assert.equal(c.state.screen, 'scan', 'cannot submit there without its QR: ask for a scan');
+
+  ({ c, context } = setup(async () => response([])));
+  context.localStorage = storage;
+  c.handleQrResult('https://x/app?shop=B2&sig=sig-b2');  // scanned once on this device
+  c.resetSession();
+  await c.applyLogin({ personnel: person, lastStore });
+  assert.equal(c.state.storeCode, 'B2');
+  assert.equal(c.state.qrSig, 'sig-b2');
+  assert.equal(c.state.screen, 'form');
+  assert.equal(c.renderVals().formStoreCaption, 'ร้านล่าสุดของคุณ');
+
+  c.resetSession();
+  c.handleQrResult('https://x/app?shop=A1&sig=sig-a1');  // today they scanned another store
+  await c.applyLogin({ personnel: person, lastStore });
+  assert.equal(c.state.storeCode, 'A1');
+  assert.equal(c.renderVals().formStoreCaption, 'ร้านค้า');
+
+  ({ c } = setup(async () => response([])));  // no storage at all, but manual pick is on
+  await c.applyLogin({ personnel: person, lastStore, manualStorePick: true });
+  assert.equal(c.state.storeCode, 'B2');
+  assert.equal(c.state.screen, 'form');
+});
+
 test('manual store picker shows only when the server allows it', async () => {
   const { c } = setup(async () => response([]));
   assert.equal(c.renderVals().manualPickAllowed, false);

@@ -55,6 +55,15 @@ def get_all(
     return list(db.execute(q).scalars().all())
 
 
+def last_store(db: Session, pid: int) -> Store | None:
+    """Open store of the person's latest report (void ones included: they were there)."""
+    return db.scalars(
+        select(Store).join(Transaction, Transaction.t1Sid == Store.s7Sid)
+        .where(Transaction.t1Pid == pid, Store.s7Status == True)  # noqa: E712 (SQL Server)
+        .order_by(Transaction.t1CreatedAt.desc(), Transaction.t1TID.desc()).limit(1)
+    ).first()
+
+
 def get_by_id(db: Session, tid: int) -> Transaction | None:
     return db.execute(select(Transaction).where(Transaction.t1TID == tid).options(*_LOAD)).scalar_one_or_none()
 

@@ -176,7 +176,7 @@
 
               <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:14px 16px; display:flex; align-items:center; justify-content:space-between;">
                 <div>
-                  <div style="font-size:12px; color:#9AA39D; font-weight:600;">ร้านค้า · เข้าสู่ระบบเป็น {{employeeName}}</div>
+                  <div style="font-size:12px; color:#9AA39D; font-weight:600;">{{formStoreCaption}} · เข้าสู่ระบบเป็น {{employeeName}}</div>
                   <div style="font-size:17px; font-weight:800; color:#1E2A26;">{{formStoreLabel}}</div>
                 </div>
                 <div onClick="{{backToScan}}" style="font-size:13.5px; color:#0E7C66; font-weight:700; text-decoration:underline; cursor:pointer; white-space:nowrap; padding:10px 0 10px 12px;">เปลี่ยนร้าน</div>
@@ -731,6 +731,7 @@
               <div style="display:flex; align-items:center; gap:8px;">
                 <div style="font-size:15px; font-weight:700; color:#1E2A26;">{{u.name}}</div>
                 <div style="{{u.roleStyle}}">{{u.roleLabel}}</div>
+                <sc-if value="{{u.isInactive}}" hint-placeholder-val="{{false}}"><div title="login ครั้งถัดไปจะถูกระงับอัตโนมัติ" style="font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:100px; flex-shrink:0; background:#FEF3C7; color:#B45309;">ไม่ได้ใช้งานเกิน 3 เดือน</div></sc-if>
                 <div onClick="{{u.startEdit}}" title="แก้ไขชื่อที่แสดงในระบบ" style="cursor:pointer;color:#7A8580;padding:4px 6px;border-radius:6px;background:#F8F5EF;flex-shrink:0;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
               </div>
             </sc-if>
@@ -951,6 +952,7 @@ class Component extends DCLogic {
     pendingRole: 'staff',
     storeCode: '',
     storeName: '',
+    storeFromHistory: false,
     date: this.bangkokDate(),
     period: 'เย็น',
     cash: '',
@@ -1125,15 +1127,36 @@ class Component extends DCLogic {
     finally { this._loginBusy = false; this.setState({ loggingIn: false }); }
   };
 
-  applyLogin = async ({ personnel, manualStorePick }) => {
+  applyLogin = async ({ personnel, manualStorePick, lastStore }) => {
+    // No QR this time: start at the store of their latest report, if it can be submitted to
+    // (its QR was scanned on this device before, or manual store pick is on).
+    let store = {};
+    if (!this.state.storeCode && lastStore) {
+      const sig = this.rememberedSig(lastStore.s7Code);
+      if (sig || manualStorePick) store = { storeCode: lastStore.s7Code, storeName: lastStore.s7Name,
+        qrShop: lastStore.s7Code, qrSig: sig, storeFromHistory: true };
+    }
     this.setState({
       employeeName: personnel.fullName, personnelId: personnel.p7PID,
       selectedHistoryEmployee: String(personnel.p7PID), isAdminUser: personnel.p7Role === 'admin',
-      screen: this.state.storeCode ? 'form' : 'scan', apiError: '',
+      ...store,
+      screen: (store.storeCode || this.state.storeCode) ? 'form' : 'scan', apiError: '',
       manualPickAllowed: !!manualStorePick,
     });
     await this.loadData();
   };
+
+  // Store QR signatures scanned on this device, so the last store can be the default next time.
+  rememberedSig(code) {
+    try { return JSON.parse(localStorage.getItem('kt.qrSigs') || '{}')[code] || ''; } catch { return ''; }
+  }
+  rememberSig(code, sig) {
+    if (!code || !sig) return;
+    try {
+      const sigs = JSON.parse(localStorage.getItem('kt.qrSigs') || '{}');
+      localStorage.setItem('kt.qrSigs', JSON.stringify({ ...sigs, [code]: sig }));
+    } catch { /* private mode: no memory, scan again next time */ }
+  }
 
   adaptTransaction(txn) {
     return {
@@ -1211,7 +1234,8 @@ class Component extends DCLogic {
     if (this.state.pendingPhotoTid) { this.showError(new Error('กรุณาส่งรูปของรายการที่บันทึกแล้วให้เสร็จก่อน')); return; }
     const next = this.state.personnelId ? 'form' : 'login';
     this.clearPhoto();
-    this.setState(s => ({ storeCode: store.code, storeName: store.name, qrShop: store.code, qrSig: sig,
+    this.rememberSig(store.code, sig);
+    this.setState(s => ({ storeCode: store.code, storeName: store.name, qrShop: store.code, qrSig: sig, storeFromHistory: false,
       screen: next, screenStack: [...s.screenStack, s.screen], manualPick: false, cash: '', transfer: '', expense: '', note: '', cashError: false }));
   };
 
@@ -1286,7 +1310,8 @@ class Component extends DCLogic {
       shopCode = url.searchParams.get('shop') || shopCode;
       sig = url.searchParams.get('sig') || '';
     } catch(_) { /* raw shop code, not a URL */ }
-    this.setState({ qrShop: shopCode, qrSig: sig });
+    this.setState({ qrShop: shopCode, qrSig: sig, storeFromHistory: false });
+    this.rememberSig(shopCode, sig);
     const store = this.state.stores.find(s => s.code === shopCode);
     if (store) {
       this.selectStore(store, sig);
@@ -1302,7 +1327,8 @@ class Component extends DCLogic {
     const sig  = params.get('sig')  || '';
     if (!shop) return;
     // Store sig for forwarding to backend at submit — do NOT validate here (no secret in frontend)
-    this.setState({ qrShop: shop, qrSig: sig });
+    this.setState({ qrShop: shop, qrSig: sig, storeFromHistory: false });
+    this.rememberSig(shop, sig);
     const store = this.state.stores.find(s => s.code === shop);
     if (store) {
       this.selectStore(store, sig);
@@ -1348,7 +1374,7 @@ class Component extends DCLogic {
     this.setState({
       employeeName: '', isAdminUser: false, pendingRole: 'staff', selectedHistoryEmployee: '',
       personnelId: null, lineUserId: '', lineProfilePic: '', qrShop: '', qrSig: '',
-      storeCode: '', storeName: '', cash: '', transfer: '', expense: '', note: '', mode: 'staff',
+      storeCode: '', storeName: '', storeFromHistory: false, cash: '', transfer: '', expense: '', note: '', mode: 'staff',
       allHistory: [], submissionsToday: [], stores: [], personnel: [], storeStatus: {}, userStatus: {},
       pendingPhotoTid: null, lastSubmission: null, selectedHistory: null, photoModalSub: null, photoFiles: [],
       showProfileMenu: false, qrStoreCode: null, qrDataUrl: '', storeEditCode: null, userManageEditName: null,
@@ -1863,6 +1889,7 @@ class Component extends DCLogic {
           return { lineDisplayName: linked ? (person.p7LineName || 'เชื่อมต่อแล้ว') : 'ไม่ได้เชื่อมต่อ',
             lineStyle: `font-weight:700; color:${linked ? '#16A34A' : '#B0432F'};` }; })(),
         hasPassword: !!person.p7User, userName: person.p7User || '',
+        isInactive: !!person.p7Inactive && !!person.p7Status,
         roleLabel: person.p7Role === 'admin' ? 'แอดมิน' : 'พนักงาน',
         roleStyle: `font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:100px; flex-shrink:0; background:${person.p7Role === 'admin' ? '#E0E7FF' : '#F1EDE1'}; color:${person.p7Role === 'admin' ? '#4338CA' : '#4E5854'};`,
         lastLogin: person.p7LastLogin ? new Date(person.p7LastLogin + 'Z').toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : '—',
@@ -2159,6 +2186,7 @@ class Component extends DCLogic {
       openPasswordForm: this.openPasswordForm,
       showSlowLoading: (s.loading && s.loadingSlow) || s.loggingOutSlow,
       slowLoadingLabel: s.loggingOutSlow ? 'กำลังออกจากระบบ... server กำลังเริ่มทำงาน อาจใช้เวลาถึง 1 นาที' : 'กำลังโหลดข้อมูล...',
+      formStoreCaption: s.storeFromHistory ? 'ร้านล่าสุดของคุณ' : 'ร้านค้า',
       logoutLabel: s.loggingOut ? 'กำลังออกจากระบบ...' : 'ออกจากระบบ', logoutOpacity: s.loggingOut ? 0.6 : 1, loginUser: s.loginUser, loginPass: s.loginPass,
       setLoginUser: this.setLoginUser, setLoginPass: this.setLoginPass, doPasswordLogin: this.doPasswordLogin,
       hasEvidence: !!s.evidencePhoto, noEvidence: !s.evidencePhoto,

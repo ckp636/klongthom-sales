@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `api/index.py` | Vercel entry point: exports the native FastAPI ASGI app |
 | `vercel.json` | Routes `/api/*` to Python; explicitly builds only the three public static assets; schedules daily photo cleanup |
 | `backend/` | FastAPI + SQLAlchemy API and SQL scripts (see Backend) |
+| `docs/requirements.md` | Objectives, users, login rights, features and business rules (Thai). **Update it in the same change whenever behaviour changes.** |
 | `docs/database-design.md` | Database design and rationale |
 | `_work/` | Local scratch for processing, experiments and ad-hoc tests — git-ignored and not deployed |
 
@@ -36,6 +37,8 @@ A **Claude Design** single-file component: the HTML template and the `<script ty
 **Login:** LIFF ID tokens go to `POST /api/auth/login` for server-side LINE verification. An eight-hour HttpOnly cookie session is restored through `/api/auth/me`. Local dev login uses real database users; it is disabled on Vercel and never falls back to mocks.
 
 **Data:** all screens and management actions use the API. `state.allHistory` / `state.submissionsToday` hold adapted API responses, not fixtures. Derived views remain in `renderVals()`; personnel are identified by ID, never display name.
+
+**Login rights** (see `docs/requirements.md`): LINE, QR scan then LINE, or training username/password. After login the form opens at the QR's store, else the person's latest-report store (`lastStore` in the login response) when this device has its QR signature (`localStorage kt.qrSigs`) or manual pick is on. Accounts unused for `LOGIN_INACTIVE_DAYS` (90) are suspended at their next login.
 
 ### DEV_MODE
 `DEV_MODE` is true only on `localhost`/`127.0.0.1`. It shows server-gated dev login tools and skips LIFF. URL parameters cannot grant admin rights.
