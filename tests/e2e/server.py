@@ -100,6 +100,11 @@ def seed(Session):
             db.add(Personnel(p7PID=pid, p7EmpCode=emp, p7LineUID=f"line-{user}", p7User=user,
                              p7PwdHash=hash_password(PASSWORD), p7FName=first, p7LName=last,
                              p7Role=role, p7Sid=home, p7Status=active))
+        # unused for 4 months: refused (and suspended) at the next login
+        long_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=120)
+        db.add(Personnel(p7PID=6, p7EmpCode="EMP098", p7LineUID="line-staff98", p7User="staff98",
+                         p7PwdHash=hash_password(PASSWORD), p7FName="สตาฟ", p7LName="ห่างหาย", p7Role="staff",
+                         p7Status=True, p7LastLogin=long_ago, p7CreatedAt=long_ago, p7UpdatedAt=long_ago))
         # LINE-only staff (real-format userId, name from their last LINE login)
         db.add(Personnel(p7PID=5, p7EmpCode="EMP005", p7LineUID="U" + "5e" * 16, p7LineName="✨ น้องฟ้า ✨",
                          p7FName="ฟ้า", p7LName="ใจดี", p7Role="staff", p7Status=True))

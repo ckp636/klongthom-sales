@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.personnel import Personnel
-from app.repositories import personnel_repo
+from app.repositories import personnel_repo, transaction_repo
 from app.schemas.log import LogCreate
 from app.schemas.personnel import PersonnelOut
 from app.schemas.store import StoreOut
@@ -53,13 +53,27 @@ class DevLoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     personnel: PersonnelOut
     store: StoreOut | None = None  # home store, if the person has one
+    lastStore: StoreOut | None = None  # store of their latest report, else home store: the default
     manualStorePick: bool = False  # settings.ALLOW_MANUAL_STORE_PICK
 
 
 def _finish_login(db: Session, person: Personnel, method: str, request: Request, response: Response,
                   extra: dict | None = None) -> LoginResponse:
     if not person.p7Status:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "บัญชีนี้ถูกระงับ")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "บัญชีนี้ถูกระงับ กรุณาติดต่อผู้ดูแลระบบ")
+    if person.p7Inactive:
+        last = person.p7LastActive
+        person.p7Status = False
+        log_service.write(db, LogCreate(
+            l9Type="audit", l9Module="auth", l9Action="suspend_inactive", l9Page="/login",
+            l9Component={"line": "btn_line_login", "password": "btn_password_login"}.get(method, "btn_dev_login"),
+            l9Pid=person.p7PID, l9RefTable="mod7$_Personnel", l9RefID=person.p7PID,
+            l9OldVal={"p7Status": True, "lastActive": last.isoformat() if last else None},
+            l9NewVal={"p7Status": False, "inactiveDays": settings.LOGIN_INACTIVE_DAYS},
+        ), request)
+        db.commit()  # keep the suspension: the error below would roll it back
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            f"บัญชีนี้ไม่ได้ใช้งานเกิน {settings.LOGIN_INACTIVE_DAYS} วัน จึงถูกระงับ กรุณาติดต่อผู้ดูแลระบบ")
     person.p7LastLogin = datetime.now(timezone.utc).replace(tzinfo=None)
     db.flush()
     log_service.write(db, LogCreate(
@@ -68,13 +82,16 @@ def _finish_login(db: Session, person: Personnel, method: str, request: Request,
         l9Pid=person.p7PID, l9Sid=person.p7Sid, l9NewVal={"method": method, **(extra or {})},
     ), request)
     issue_session(response, person.p7PID)
-    return _login_response(person)
+    return _login_response(db, person)
 
 
-def _login_response(person: Personnel) -> LoginResponse:
+def _login_response(db: Session, person: Personnel) -> LoginResponse:
+    home = person.store if person.store and person.store.s7Status else None
+    last = transaction_repo.last_store(db, person.p7PID) or home
     return LoginResponse(
         personnel=PersonnelOut.model_validate(person),
         store=StoreOut.model_validate(person.store) if person.store else None,
+        lastStore=StoreOut.model_validate(last) if last else None,
         manualStorePick=settings.ALLOW_MANUAL_STORE_PICK,
     )
 
@@ -126,8 +143,8 @@ def login_password(body: PasswordLoginRequest, request: Request, response: Respo
 
 
 @router.get("/me", response_model=LoginResponse)
-def me(person: CurrentPerson):
-    return _login_response(person)
+def me(person: CurrentPerson, db: Database):
+    return _login_response(db, person)
 
 
 @router.post("/logout", status_code=204)

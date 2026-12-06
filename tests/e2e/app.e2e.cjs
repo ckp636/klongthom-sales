@@ -121,13 +121,17 @@ async function audit(page, screen, { strictTargets = true } = {}) {
   assert.deepEqual(page.errors, [], `[${screen}] page errors`);
 }
 
-async function login(page, user, password = 'demo1234') {
+// Most tests start from the scan screen; login may open the form at the person's last store.
+async function login(page, user, { password = 'demo1234', toScan = true } = {}) {
   await tap(page, 'เข้าสู่ระบบ');
   await tap(page, 'เข้าด้วยบัญชีทดลอง / ฝึกใช้งาน');
   await page.getByPlaceholder('ชื่อผู้ใช้').fill(user);
   await page.getByPlaceholder('รหัสผ่าน').fill(password);
   await tap(page, 'เข้าสู่ระบบ', 'last');
   await settle(page);
+  if (toScan && await page.getByText('เปลี่ยนร้าน', { exact: true }).isVisible()) {
+    await tap(page, 'เปลี่ยนร้าน'); await settle(page);
+  }
 }
 
 async function pickStore(page, name) {
@@ -217,12 +221,21 @@ test('login: every failure explains itself next to the button', async () => {
   await submit(); await settle(page);
   await expectVisible(page, 'บัญชีนี้ถูกระงับ', 'suspended account');
 
+  await page.getByPlaceholder('ชื่อผู้ใช้').fill('staff98');
+  await submit(); await settle(page);
+  await expectVisible(page, 'ไม่ได้ใช้งานเกิน 90 วัน', 'account unused for 3+ months');
+
   await page.getByPlaceholder('ชื่อผู้ใช้').fill('staff01');
   await submit(); await settle(page);
   const t = await text(page);
-  assert.match(t, /สตาฟ หนึ่ง/); assert.match(t, /ออกจากระบบ/);
+  assert.match(t, /สตาฟ หนึ่ง/);
+  assert.match(t, /ร้านล่าสุดของคุณ/, 'opens at their last (here: home) store');
+  assert.match(t, /A1 กอล์ฟ|กอล์ฟ/);
   assert.doesNotMatch(t, /รายงานยอดขาย/, 'staff must not see admin entry');
-  await audit(page, '05-staff-home');
+  await audit(page, '05-staff-default-store');
+  await tap(page, 'เปลี่ยนร้าน'); await settle(page);
+  assert.match(await text(page), /ออกจากระบบ/);
+  await audit(page, '05b-staff-home');
 
   await page.reload({ waitUntil: 'networkidle' }); await settle(page);
   assert.match(await text(page), /สตาฟ หนึ่ง/, 'session survives a reload');
@@ -358,6 +371,7 @@ test('staff: logout clears the screen and the session, also after a reload', asy
   await login(page, 'staff01');
   await page.reload({ waitUntil: 'networkidle' }); await settle(page);  // session restored from the cookie, LINE SDK not started
   assert.match(await text(page), /สตาฟ หนึ่ง/);
+  await tap(page, 'เปลี่ยนร้าน'); await settle(page);  // reopened at the last store; logout is on the home screen
   await tap(page, 'ออกจากระบบ'); await settle(page);
   let t = await text(page);
   assert.doesNotMatch(t, /สตาฟ หนึ่ง|liffId/); assert.match(t, /เข้าสู่ระบบ/);

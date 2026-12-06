@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # LINE login stays the normal way in; keep this off unless needed.
     PASSWORD_LOGIN_ENABLED: bool = False
 
+    # An account unused this many days is suspended at its next login attempt;
+    # an admin re-activates it (0 = off). "Used" = last login, or an admin edit.
+    LOGIN_INACTIVE_DAYS: int = Field(90, ge=0)
+
     # Connections opened in the background at startup (0 = off).
     DB_WARM_CONNECTIONS: int = Field(3, ge=0, le=10)
 

@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.elements import quoted_name
 
+from app.core.config import settings
 from app.core.database import Base
 
 
@@ -29,6 +30,19 @@ class Personnel(Base):
     p7LastLogin: Mapped[datetime | None] = mapped_column("p7LastLogin", DateTime, nullable=True)
     p7CreatedAt: Mapped[datetime] = mapped_column("p7CreatedAt", DateTime, server_default=func.sysutcdatetime())
     p7UpdatedAt: Mapped[datetime | None] = mapped_column("p7UpdatedAt", DateTime, nullable=True, onupdate=func.sysutcdatetime())
+
+    @property
+    def p7LastActive(self) -> datetime | None:
+        """Last login or admin edit (UTC, naive). p7UpdatedAt also moves on every login."""
+        return max((t for t in (self.p7LastLogin, self.p7UpdatedAt, self.p7CreatedAt) if t), default=None)
+
+    @property
+    def p7Inactive(self) -> bool:
+        """Unused longer than LOGIN_INACTIVE_DAYS: the next login is refused and suspends it."""
+        days, last = settings.LOGIN_INACTIVE_DAYS, self.p7LastActive
+        if not days or last is None:
+            return False
+        return last < datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
 
     store: Mapped["Store | None"] = relationship("Store", back_populates="personnel")
     transactions: Mapped[list["Transaction"]] = relationship(
