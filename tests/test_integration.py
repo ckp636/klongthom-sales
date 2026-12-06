@@ -161,6 +161,13 @@ class IntegrationTests(unittest.TestCase):
             response = self.client.post("/api/auth/login", json={"id_token": "test-token"})
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(verify.call_args.kwargs["data"]["client_id"], settings.LINE_CHANNEL_ID)
+            self.assertIsNone(response.json()["personnel"]["p7LineName"], "no profile scope: no name")
+            # the LINE name is refreshed at each LINE login; the system name is left alone
+            verify.return_value.json.return_value = {**claims, "name": "  ✨ฟ้า✨  "}
+            person = self.client.post("/api/auth/login", json={"id_token": "test-token"}).json()["personnel"]
+            self.assertEqual(person["p7LineName"], "✨ฟ้า✨")
+            with self.session() as db:
+                self.assertEqual(db.get(Personnel, person["p7PID"]).p7FName, person["p7FName"])
             verify.return_value.status_code = 400
             self.assertEqual(self.client.post("/api/auth/login", json={"id_token": "bad"}).status_code, 401)
             verify.return_value.status_code = 200

@@ -100,6 +100,9 @@ def seed(Session):
             db.add(Personnel(p7PID=pid, p7EmpCode=emp, p7LineUID=f"line-{user}", p7User=user,
                              p7PwdHash=hash_password(PASSWORD), p7FName=first, p7LName=last,
                              p7Role=role, p7Sid=home, p7Status=active))
+        # LINE-only staff (real-format userId, name from their last LINE login)
+        db.add(Personnel(p7PID=5, p7EmpCode="EMP005", p7LineUID="U" + "5e" * 16, p7LineName="✨ น้องฟ้า ✨",
+                         p7FName="ฟ้า", p7LName="ใจดี", p7Role="staff", p7Status=True))
         db.flush()
         # one report already sent today: staff02 · A2 · afternoon
         db.add(Transaction(t1TNo="A2-SEED-1", t1Sid=2, t1Pid=2, t1Date=bangkok_today, t1Shift="afternoon",

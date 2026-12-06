@@ -239,17 +239,18 @@ test('user management: latest login first, role shown, only a real LINE ID count
   Object.assign(c.state, {
     isAdminUser: true, allHistory: [],
     personnel: [
-      { ...person, p7PID: 1, fullName: 'ข ไม่เคยเข้า', p7Status: true, p7LastLogin: null, p7LineUID: realUid },
+      { ...person, p7PID: 1, fullName: 'ข ไม่เคยเข้า', p7Status: true, p7LastLogin: null, p7LineUID: realUid, p7LineName: '✨ฟ้า✨' },
+      { ...person, p7PID: 4, fullName: 'ง LINE ยังไม่เคยเข้า', p7Status: true, p7LastLogin: null, p7LineUID: 'U' + 'b2'.repeat(16) },
       { ...person, p7PID: 2, fullName: 'ก เข้าเมื่อวาน', p7Status: true, p7LastLogin: '2026-12-04T10:00:00', p7User: 'staff02', p7LineUID: 'LINE_TEST_002' },
       { ...person, p7PID: 3, fullName: 'ค แอดมิน', p7Role: 'admin', p7Status: true, p7LastLogin: '2026-12-05T08:00:00', p7User: 'admin01' },
     ],
   });
   const rows = c.renderVals().userManageRows;
   const plain = v => JSON.parse(JSON.stringify(v));  // arrays from the vm sandbox
-  assert.deepEqual(plain(rows.map(r => r.name)), ['ค แอดมิน', 'ก เข้าเมื่อวาน', 'ข ไม่เคยเข้า']);
-  assert.deepEqual(plain(rows.map(r => r.roleLabel)), ['แอดมิน', 'พนักงาน', 'พนักงาน']);
-  assert.deepEqual(plain(rows.map(r => r.lineDisplayName)), ['ไม่ได้เชื่อมต่อ', 'ไม่ได้เชื่อมต่อ', 'เชื่อมต่อแล้ว']);
-  assert.deepEqual(plain(rows.map(r => r.userName)), ['admin01', 'staff02', '']);
+  assert.deepEqual(plain(rows.map(r => r.name)), ['ค แอดมิน', 'ก เข้าเมื่อวาน', 'ข ไม่เคยเข้า', 'ง LINE ยังไม่เคยเข้า']);
+  assert.deepEqual(plain(rows.map(r => r.roleLabel)), ['แอดมิน', 'พนักงาน', 'พนักงาน', 'พนักงาน']);
+  assert.deepEqual(plain(rows.map(r => r.lineDisplayName)), ['ไม่ได้เชื่อมต่อ', 'ไม่ได้เชื่อมต่อ', '✨ฟ้า✨', 'เชื่อมต่อแล้ว']);
+  assert.deepEqual(plain(rows.map(r => r.userName)), ['admin01', 'staff02', '', '']);
 });
 
 test('personnel management includes staff with no reports; names are not IDs', () => {

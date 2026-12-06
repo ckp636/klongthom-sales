@@ -77,7 +77,8 @@ backend/
     03_sample_expense.sql # sample expenses
     04_transaction_numbers.sql # sequence + longer transaction number
     05_photo_storage.sql  # SQL image bytes + expiry
-  seed.py                 # runs 01 through 05 against an empty DB only
+    07_line_display_name.sql # p7LineName, refreshed at each LINE login
+  seed.py                 # runs 01 through 05 and 07 against an empty DB only
 ```
 Schema changes are plain SQL scripts (no migration tool). Add a new numbered script for each change and apply it to Azure by hand.
 
@@ -121,7 +122,7 @@ mod9$_Logging — no FKs; l9Pid, l9Sid, l9RefTable + l9RefID are soft references
 - `t1Status` 'submitted' → 'verified' (admin), or 'void' (needs t1VoidBy/At/Reason). Amounts are never edited: void + resubmit
 - Filtered unique index `uq_t1Slot` (t1Sid, t1Date, t1Shift, t1Pid) WHERE status <> 'void' blocks double submits
 - `t1Date` = Bangkok business date (DATE); all `*CreatedAt/*UpdatedAt` are UTC
-- `p7LineUID` = LINE userId (login); `p7User`/`p7PwdHash` optional (scrypt via `services/security.py`)
+- `p7LineUID` = LINE userId (login; real ones are `U` + 32 hex, sample/training ones are not); `p7LineName` = LINE display name from the last LINE login, shown to admins beside the admin-set system name `p7FName`/`p7LName`; `p7User`/`p7PwdHash` optional (scrypt via `services/security.py`)
 - `f1Path` is a logical `sql/<uuid>` key. Photo bytes are in deferred `f1Content VARBINARY(MAX)`; never load/serialize bytes in metadata lists. Apply migration 05 first.
 - `l9OldVal`/`l9NewVal` must be JSON (pass dicts to `LogCreate`); mod9$_Logging is append-only — a trigger rejects UPDATE/DELETE
 
@@ -147,4 +148,4 @@ mod9$_Logging — no FKs; l9Pid, l9Sid, l9RefTable + l9RefID are soft references
 - Run `python -m unittest discover -s tests -p 'test_*.py' -v` and `node --test tests/frontend.test.cjs` from the root. Tests use isolated data, never Azure credentials.
 - End-to-end (real Chrome → real API → in-memory DB, never Azure): once `cd tests && npm install`, then `node --test --test-concurrency=1 tests/e2e/app.e2e.cjs`. It starts `tests/e2e/server.py` itself (port 8180, production mode with LIFF stubbed), walks staff and admin success/failure paths, and audits every screen for UX (sideways scroll, tap targets ≥ 32px, inputs ≥ 16px, money inputs `inputmode=decimal`). Screenshots + `ux-report.json` land in `tests/e2e/screenshots/` (git-ignored). Run it, and look at the screenshots, before handing over any UI change.
 - Photos: JPEG/PNG/WebP, 2 MB maximum; browser targets 500 KB. Retain bytes 365 days; authenticated daily cleanup purges bytes but preserves metadata/reports/audits.
-- Existing databases need scripts 04 and 05, not reseeding. Deployment settings, storage capacity and the separate live acceptance gate are in `docs/database-design.md`.
+- Existing databases need scripts 04, 05 and 07, not reseeding. Deployment settings, storage capacity and the separate live acceptance gate are in `docs/database-design.md`.

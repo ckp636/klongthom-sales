@@ -15,6 +15,8 @@ class Personnel(Base):
     p7Sid: Mapped[int | None] = mapped_column("p7Sid", Integer, ForeignKey("mod7$_Store.s7Sid"), nullable=True)
     p7EmpCode: Mapped[str] = mapped_column("p7EmpCode", String(20), nullable=False, unique=True)
     p7LineUID: Mapped[str | None] = mapped_column("p7LineUID", String(64), nullable=True)
+    # LINE display name from the last LINE login (07_line_display_name.sql); shown, never trusted
+    p7LineName: Mapped[str | None] = mapped_column("p7LineName", String(100), nullable=True)
     p7User: Mapped[str | None] = mapped_column("p7User", String(50), nullable=True)
     p7PwdHash: Mapped[str | None] = mapped_column("p7PwdHash", String(255), nullable=True)
     p7FName: Mapped[str] = mapped_column("p7FName", String(50), nullable=False)

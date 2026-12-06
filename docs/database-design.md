@@ -74,8 +74,10 @@ Database: Azure SQL `cs-azure.database.windows.net`, **`klongthom-sales`** (serv
 
 4. `04_transaction_numbers.sql` expands `t1TNo` to 64 characters and adds `seq_t1ReportNo`. New numbers use a database-allocated `-N<sequence>` suffix; existing numbers remain unchanged.
 5. `05_photo_storage.sql` adds nullable photo bytes, UTC expiry/purge timestamps, and an expiry index. Existing metadata-only files remain listed but unavailable.
+6. `06_sample_data_extend.sql` (optional, sample data only) extends the sample reports up to today.
+7. `07_line_display_name.sql` adds `p7LineName`: the LINE display name from the verified ID token, refreshed at each LINE login (needs the LIFF `profile` scope). Admins see it beside the system name they set (`p7FName`/`p7LName`), since LINE names are often nicknames.
 
-`cd backend && python seed.py` runs all five in order on an empty database only. For an existing database, apply **04 then 05 manually**, after a backup/review; do not rerun the seed script. FreeTDS/pymssql needs `tds_version="7.4"` (`DB_TDS_VERSION`).
+`cd backend && python seed.py` runs 01–05 and 07 in order on an empty database only. For an existing database, apply **04, 05 and 07 manually** (07 must be applied before deploying code that reads `p7LineName`), after a backup/review; do not rerun the seed script. FreeTDS/pymssql needs `tds_version="7.4"` (`DB_TDS_VERSION`).
 
 ## Photo storage and one-year retention
 
