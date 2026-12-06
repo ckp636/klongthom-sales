@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -33,6 +35,17 @@ def get_first_by_role(db: Session, role: str) -> Personnel | None:
         .where(Personnel.p7Role == role, Personnel.p7Status == True)  # noqa: E712
         .order_by(Personnel.p7PID)
     ).scalars().first()
+
+
+def create_from_line(db: Session, line_uid: str, line_name: str | None, home_sid: int) -> Personnel:
+    """Staff account for a LINE user seen for the first time at a store QR."""
+    person = Personnel(
+        p7EmpCode=f"LINE-{uuid4().hex[:12].upper()}", p7LineUID=line_uid, p7LineName=line_name,
+        p7FName=(line_name or "ผู้ใช้ LINE")[:50], p7LName="", p7Role="staff", p7Status=True, p7Sid=home_sid,
+    )
+    db.add(person)
+    db.flush()
+    return person
 
 
 def create(db: Session, data: PersonnelCreate) -> Personnel:

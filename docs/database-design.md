@@ -77,7 +77,9 @@ Database: Azure SQL `cs-azure.database.windows.net`, **`klongthom-sales`** (serv
 6. `06_sample_data_extend.sql` (optional, sample data only) extends the sample reports up to today.
 7. `07_line_display_name.sql` adds `p7LineName`: the LINE display name from the verified ID token, refreshed at each LINE login (needs the LIFF `profile` scope). Admins see it beside the system name they set (`p7FName`/`p7LName`), since LINE names are often nicknames.
 
-`cd backend && python seed.py` runs 01–05 and 07 in order on an empty database only. For an existing database, apply **04, 05 and 07 manually** (07 must be applied before deploying code that reads `p7LineName`), after a backup/review; do not rerun the seed script. FreeTDS/pymssql needs `tds_version="7.4"` (`DB_TDS_VERSION`).
+8. `08_first_login.sql` adds `p7FirstLogin` (UTC, set at the first successful login; backfilled from audit `login` rows). First-time LINE users arriving with a valid store QR are created as staff at that moment (`p7EmpCode` `LINE-<12 hex>`, home store = scanned store).
+
+`cd backend && python seed.py` runs 01–05, 07 and 08 in order on an empty database only. For an existing database, apply **04, 05, 07 and 08 manually** (07 must be applied before deploying code that reads `p7LineName`), after a backup/review; do not rerun the seed script. FreeTDS/pymssql needs `tds_version="7.4"` (`DB_TDS_VERSION`).
 
 ## Photo storage and one-year retention
 

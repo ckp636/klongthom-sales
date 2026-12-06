@@ -437,6 +437,34 @@ test('admin: dashboard numbers match the database', async () => {
   await page.context().close();
 });
 
+test('staff see only their own records on every screen and through the API', async () => {
+  const page = await openApp();
+  await login(page, 'staff01');
+  await page.getByText('ส', { exact: true }).first().click();  // profile avatar
+  const menu = await text(page);
+  assert.doesNotMatch(menu, /รายงานยอดขาย|จัดการข้อมูล/, 'no admin entries in the menu');
+  await tap(page, 'ประวัติส่งยอด →'); await settle(page);
+  const history = await text(page);
+  assert.doesNotMatch(history, /สตาฟ สอง|4,000/, "staff02's seeded A2 report must not appear");
+  const picker = page.locator('select').first();  // "ประวัติของ": locked to themselves
+  assert.ok(await picker.isDisabled(), 'staff cannot switch to someone else');
+  assert.deepEqual(await picker.locator('option').allInnerTexts(), ['สตาฟ หนึ่ง']);
+  await audit(page, '12d-staff-history-own-only');
+
+  const probe = await page.evaluate(async () => {
+    const get = async u => (await fetch(u, { credentials: 'include' })).status;
+    const all = await (await fetch('/api/transactions/?include_void=true&pid=2', { credentials: 'include' })).json();
+    return {
+      othersInList: all.filter(t => t.t1Pid !== 1).length,
+      summary: await get('/api/transactions/summary?group_by=store'),
+      personnel: await get('/api/personnel/'),
+      someoneElse: await get('/api/transactions/1'),  // the seeded staff02 report
+    };
+  });
+  assert.deepEqual(probe, { othersInList: 0, summary: 403, personnel: 403, someoneElse: 404 });
+  await page.context().close();
+});
+
 test('admin: verify, then void with a reason (cancel keeps it) — seeded report of staff02', async () => {
   const page = await openApp();
   await login(page, 'admin01');

@@ -28,6 +28,7 @@ class Personnel(Base):
     p7Email: Mapped[str | None] = mapped_column("p7Email", String(100), nullable=True)
     p7Status: Mapped[bool] = mapped_column("p7Status", Boolean, nullable=False, default=True)
     p7LastLogin: Mapped[datetime | None] = mapped_column("p7LastLogin", DateTime, nullable=True)
+    p7FirstLogin: Mapped[datetime | None] = mapped_column("p7FirstLogin", DateTime, nullable=True)  # 08_first_login.sql
     p7CreatedAt: Mapped[datetime] = mapped_column("p7CreatedAt", DateTime, server_default=func.sysutcdatetime())
     p7UpdatedAt: Mapped[datetime | None] = mapped_column("p7UpdatedAt", DateTime, nullable=True, onupdate=func.sysutcdatetime())
 

@@ -38,7 +38,7 @@ A **Claude Design** single-file component: the HTML template and the `<script ty
 
 **Data:** all screens and management actions use the API. `state.allHistory` / `state.submissionsToday` hold adapted API responses, not fixtures. Derived views remain in `renderVals()`; personnel are identified by ID, never display name.
 
-**Login rights** (see `docs/requirements.md`): LINE, QR scan then LINE, or training username/password. After login the form opens at the QR's store, else the person's latest-report store (`lastStore` in the login response) when this device has its QR signature (`localStorage kt.qrSigs`) or manual pick is on. Accounts unused for `LOGIN_INACTIVE_DAYS` (90) are suspended at their next login.
+**Login rights** (see `docs/requirements.md`): LINE, QR scan then LINE, or training username/password. After login the form opens at the QR's store, else the person's latest-report store (`lastStore` in the login response) when this device has its QR signature (`localStorage kt.qrSigs`) or manual pick is on. Accounts unused for `LOGIN_INACTIVE_DAYS` (90) are suspended at their next login. A first LINE login with a valid store QR creates a staff account (home store = that store); without one it is refused. Staff only ever get their own reports from every endpoint (tested in `test_staff_only_ever_see_their_own_records` and the e2e isolation test).
 
 ### DEV_MODE
 `DEV_MODE` is true only on `localhost`/`127.0.0.1`. It shows server-gated dev login tools and skips LIFF. URL parameters cannot grant admin rights.
@@ -81,7 +81,8 @@ backend/
     04_transaction_numbers.sql # sequence + longer transaction number
     05_photo_storage.sql  # SQL image bytes + expiry
     07_line_display_name.sql # p7LineName, refreshed at each LINE login
-  seed.py                 # runs 01 through 05 and 07 against an empty DB only
+    08_first_login.sql    # p7FirstLogin, backfilled from audit logins
+  seed.py                 # runs 01 through 05, 07 and 08 against an empty DB only
 ```
 Schema changes are plain SQL scripts (no migration tool). Add a new numbered script for each change and apply it to Azure by hand.
 
@@ -138,7 +139,7 @@ mod9$_Logging — no FKs; l9Pid, l9Sid, l9RefTable + l9RefID are soft references
 - ทุก action ที่ admin/staff ทำต้อง write ลง mod9$_Logging (`log_service.write(db, LogCreate(...), request)`)
 
 ### API (prefix `/api`)
-- `POST /auth/login` {id_token} · `GET /auth/me` · `POST /auth/logout` · `POST /auth/login-dev` {role | p7PID} (local DEV only)
+- `POST /auth/login` {id_token, storeCode?, qrSig?} — an unknown LINE user with a valid store QR is created as staff (`registered: true`) · `GET /auth/me` · `POST /auth/logout` · `POST /auth/login-dev` {role | p7PID} (local DEV only)
 - `GET /transactions` (sid, pid, date_from, date_to, status, include_void) → history / admin tables
 - `GET /transactions/summary?group_by=store|employee|date` → admin totals
 - `POST /transactions` {storeCode, qrSig, t1Date, t1Shift, t1Cash, t1Transfer, t1Expense, t1Note} → authenticated actor comes from session
@@ -151,4 +152,4 @@ mod9$_Logging — no FKs; l9Pid, l9Sid, l9RefTable + l9RefID are soft references
 - Run `python -m unittest discover -s tests -p 'test_*.py' -v` and `node --test tests/frontend.test.cjs` from the root. Tests use isolated data, never Azure credentials.
 - End-to-end (real Chrome → real API → in-memory DB, never Azure): once `cd tests && npm install`, then `node --test --test-concurrency=1 tests/e2e/app.e2e.cjs`. It starts `tests/e2e/server.py` itself (port 8180, production mode with LIFF stubbed), walks staff and admin success/failure paths, and audits every screen for UX (sideways scroll, tap targets ≥ 32px, inputs ≥ 16px, money inputs `inputmode=decimal`). Screenshots + `ux-report.json` land in `tests/e2e/screenshots/` (git-ignored). Run it, and look at the screenshots, before handing over any UI change.
 - Photos: JPEG/PNG/WebP, 2 MB maximum; browser targets 500 KB. Retain bytes 365 days; authenticated daily cleanup purges bytes but preserves metadata/reports/audits.
-- Existing databases need scripts 04, 05 and 07, not reseeding. Deployment settings, storage capacity and the separate live acceptance gate are in `docs/database-design.md`.
+- Existing databases need scripts 04, 05, 07 and 08, not reseeding. Deployment settings, storage capacity and the separate live acceptance gate are in `docs/database-design.md`.
