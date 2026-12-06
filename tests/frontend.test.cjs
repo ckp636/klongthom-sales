@@ -216,6 +216,56 @@ test('LINE login sends the scanned store QR, so a first-time user can join', asy
   assert.equal(c.state.screen, 'form');
 });
 
+test('a stale LINE token triggers one fresh LINE login, then a clear message', async () => {
+  const rejected = () => response({ detail: 'LINE token ไม่ถูกต้องหรือหมดอายุ' }, 401);
+  const store = new Map();
+  const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  const lineCalls = [];
+  const fakeLiff = { init: async () => {}, isLoggedIn: () => true, getIDToken: () => 'old-token',
+    logout: () => lineCalls.push('logout'), login: () => lineCalls.push('login') };
+
+  let { c, context } = setup(async url => url.endsWith('/auth/login') ? rejected() : response([]), 'klongthom.example');
+  Object.assign(context, { liff: fakeLiff, sessionStorage });
+  await c.doLogin();
+  assert.deepEqual(lineCalls, ['logout', 'login'], 'signs out of LINE and back in for a new token');
+  assert.equal(c.state.apiError, '', 'no error while LINE redirects');
+
+  ({ c, context } = setup(async url => url.endsWith('/auth/login') ? rejected() : response([]), 'klongthom.example'));
+  Object.assign(context, { liff: fakeLiff, sessionStorage });  // back from LINE, still rejected
+  await c.doLogin();
+  assert.deepEqual(lineCalls, ['logout', 'login'], 'no second round trip (no loop)');
+  assert.match(c.state.apiError, /ปิดแอปแล้วเปิดใหม่/);
+
+  ({ c, context } = setup(async url => url.endsWith('/auth/login')
+    ? response({ personnel: person }) : response([]), 'klongthom.example'));
+  Object.assign(context, { liff: fakeLiff, sessionStorage });
+  await c.doLogin();
+  assert.equal(c.state.personnelId, 1);
+  assert.equal(store.has('kt.lineRetry'), false, 'success clears the retry mark');
+});
+
+test('opening from LINE goes straight from a splash to the form, with LIFF started alongside the session check', async () => {
+  const order = [];
+  const fakeLiff = { init: async () => { order.push('liff.init'); }, isLoggedIn: () => true, getIDToken: () => 'token' };
+  const { c, context } = setup(async url => {
+    order.push(url.replace(/^.*\/api/, ''));
+    if (url.endsWith('/auth/me')) return response({ detail: 'no session' }, 401);
+    if (url.endsWith('/auth/login')) return response({ personnel: person });
+    return response([]);
+  }, 'klongthom.example');
+  context.liff = fakeLiff;
+  context.window.location.search = '?shop=A1&sig=s';
+  c.readUrlParams();
+  const seen = [];
+  const set = c.setState.bind(c);
+  c.setState = u => { set(u); const v = c.renderVals(); seen.push(v.booting ? 'splash' : v.screenIsScan ? 'scan' : v.screenIsLogin ? 'login' : c.state.screen); };
+  seen.push(c.renderVals().booting ? 'splash' : 'other');
+  await c.bootstrap();
+  assert.equal(order[0], 'liff.init', 'LIFF starts before waiting on the session check');
+  assert.equal(c.state.screen, 'form');
+  assert.equal(seen.includes('scan') || seen.includes('login'), false, 'no scan or login screen flashes: ' + seen.join(' → '));
+});
+
 test('manual store picker shows only when the server allows it', async () => {
   const { c } = setup(async () => response([]));
   assert.equal(c.renderVals().manualPickAllowed, false);

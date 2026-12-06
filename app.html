@@ -67,6 +67,14 @@
 
       <div style="flex:1; overflow-y:auto; background:#FAF6EF; display:flex; flex-direction:column;">
 
+        <sc-if value="{{booting}}" hint-placeholder-val="{{false}}">
+          <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:40px 24px; min-height:70vh; text-align:center;">
+            <div style="width:72px; height:72px; border-radius:20px; background:#0E7C66; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:26px;">คถ</div>
+            <div style="font-size:16px; font-weight:700; color:#1E2A26;">กำลังเข้าสู่ระบบ...</div>
+            <div style="font-size:14px; color:#7A8580;">{{bootCaption}}</div>
+          </div>
+        </sc-if>
+
         <sc-if value="{{screenIsScan}}" hint-placeholder-val="{{true}}">
           <div style="display:flex; flex-direction:column; height:100%;">
             <sc-if value="{{isLoggedIn}}" hint-placeholder-val="{{false}}">
@@ -948,6 +956,7 @@ class Component extends DCLogic {
   state = {
     mode: 'staff',
     screen: 'scan',
+    booting: true,  // splash until the saved session / LINE login is known
     screenStack: [],
     employeeName: '',
     isAdminUser: false,
@@ -1082,7 +1091,11 @@ class Component extends DCLogic {
 
   dismissError = () => this.setState({ apiError: '', apiErrorRetry: false });
 
+  // Opening the app shows a splash, not the scan or login screen, until it knows whether a
+  // saved session or LINE signs the person in. LIFF starts alongside the session check.
   bootstrap = async () => {
+    const liffReady = this.DEV_MODE ? null : this.initLiff();
+    liffReady?.catch(() => {});  // failures surface below or on the next LIFF call
     try {
       try {
         const session = await this.api('/auth/me');
@@ -1092,9 +1105,12 @@ class Component extends DCLogic {
         if (error.status !== 401) throw error;
       }
       this.loadLoginOptions();
-      await this.initLiff();
-      if (!this.DEV_MODE && liff.isLoggedIn()) await this.doLogin();
+      if (liffReady) {
+        await liffReady;
+        if (liff.isLoggedIn()) await this.doLogin();
+      }
     } catch (error) { this.showError(error); }
+    finally { if (!this._redirecting) this.setState({ booting: false }); }
   };
 
   loadLoginOptions = async () => {
@@ -1143,10 +1159,16 @@ class Component extends DCLogic {
       selectedHistoryEmployee: String(personnel.p7PID), isAdminUser: personnel.p7Role === 'admin',
       ...store,
       screen: (store.storeCode || this.state.storeCode) ? 'form' : 'scan', apiError: '',
-      manualPickAllowed: !!manualStorePick,
+      manualPickAllowed: !!manualStorePick, booting: false,  // the form opens while its data loads
     });
     await this.loadData();
   };
+
+  // One automatic LINE re-login per tab when LINE rejects a stale ID token (see doLogin).
+  lineRetried() { try { return sessionStorage.getItem('kt.lineRetry') === '1'; } catch { return true; } }
+  markLineRetry(on) {
+    try { on ? sessionStorage.setItem('kt.lineRetry', '1') : sessionStorage.removeItem('kt.lineRetry'); } catch { /* no storage */ }
+  }
 
   // Store QR signatures scanned on this device, so the last store can be the default next time.
   rememberedSig(code) {
@@ -1358,19 +1380,41 @@ class Component extends DCLogic {
         session = await this.api('/auth/login-dev', { method: 'POST', body: { role: role === 'admin' ? 'admin' : 'staff' } });
       } else {
         await this.initLiff();
-        if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.origin + this.APP_PATH + location.search }); return; }
+        if (!liff.isLoggedIn()) { this.lineRedirect(); return; }
         const idToken = liff.getIDToken();
         if (!idToken) throw new Error('LINE ไม่ได้ส่ง ID token กรุณาตรวจสอบสิทธิ์ openid');
-        session = await this.api('/auth/login', { method: 'POST', body: {
-          id_token: idToken,
-          // a first-time LINE user joins as staff when they arrive with a store QR
-          ...(this.state.qrShop && { storeCode: this.state.qrShop, qrSig: this.state.qrSig || null }),
-        } });
+        try {
+          session = await this.api('/auth/login', { method: 'POST', body: {
+            id_token: idToken,
+            // a first-time LINE user joins as staff when they arrive with a store QR
+            ...(this.state.qrShop && { storeCode: this.state.qrShop, qrSig: this.state.qrSig || null }),
+          } });
+        } catch (error) {
+          // LIFF keeps the ID token from the previous LINE login; once it expires LINE rejects it
+          // (e.g. after being logged out of the app by a suspension). Sign out of LINE and back in
+          // once for a fresh token; a second rejection is shown.
+          if (error.status === 401 && !this.lineRetried()) {
+            this.markLineRetry(true);
+            liff.logout();
+            this.lineRedirect();
+            return;
+          }
+          if (error.status === 401) error.message = 'เข้าสู่ระบบด้วย LINE ไม่สำเร็จ กรุณาปิดแอปแล้วเปิดใหม่';
+          throw error;
+        }
+        this.markLineRetry(false);
       }
       await this.applyLogin(session);
     } catch (error) { this.showError(error); }
     finally { this._loginBusy = false; this.setState({ loggingIn: false }); }
   };
+
+  // Leaving for LINE's login page: keep the splash up instead of flashing the login screen.
+  lineRedirect() {
+    this._redirecting = true;
+    this.setState({ booting: true });
+    liff.login({ redirectUri: location.origin + this.APP_PATH + location.search });
+  }
 
   resetSession = (message = '') => {
     this._appliedRequest = ++this._dataRequest;  // drops every load still in flight
@@ -2157,8 +2201,10 @@ class Component extends DCLogic {
       adminToggleStyleSm: `padding:6px 12px; border-radius:100px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.mode === 'admin' ? '#0E7C66' : 'transparent'}; color:${s.mode === 'admin' ? '#fff' : '#4E5854'};`,
       goStaffMode: this.goStaffMode, goAdminMode: this.goAdminMode,
 
-      screenIsScan: s.screen === 'scan',
-      screenIsLogin: s.screen === 'login', goToLogin: this.goToLogin,
+      booting: s.booting,
+      bootCaption: s.qrShop ? `ร้าน ${s.storeName || s.qrShop}` : 'กรุณารอสักครู่',
+      screenIsScan: s.screen === 'scan' && !s.booting,
+      screenIsLogin: s.screen === 'login' && !s.booting, goToLogin: this.goToLogin,
       hasStoreSelected: !!s.storeCode, loginBackLabel: s.storeCode ? 'เปลี่ยนร้านค้า' : 'กลับ',
       screenIsForm: s.screen === 'form',
       screenIsHistory: s.screen === 'history',
