@@ -1,7 +1,7 @@
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 import httpx
 import jwt
@@ -79,7 +79,12 @@ def require_admin(person: CurrentPerson) -> Personnel:
 AdminPerson = Annotated[Personnel, Depends(require_admin)]
 
 
-def verify_line_token(id_token: str) -> str:
+class LineIdentity(NamedTuple):
+    user_id: str
+    display_name: str | None  # present when the LIFF app has the profile scope
+
+
+def verify_line_token(id_token: str) -> LineIdentity:
     if not settings.LINE_CHANNEL_ID:
         logger.error("LINE_CHANNEL_ID is not configured")
         raise HTTPException(503, "LINE login is not configured")
@@ -104,7 +109,8 @@ def verify_line_token(id_token: str) -> str:
                 or not isinstance(claims["sub"], str) or not claims["sub"]
                 or float(claims["exp"]) <= datetime.now(timezone.utc).timestamp()):
             raise ValueError("Invalid verified LINE claims")
-        return claims["sub"]
+        name = claims.get("name")
+        return LineIdentity(claims["sub"], name.strip()[:100] or None if isinstance(name, str) else None)
     except (ValueError, KeyError, TypeError):
         logger.warning("LINE verification returned invalid claims")
         raise HTTPException(401, "LINE token ไม่ถูกต้องหรือหมดอายุ")

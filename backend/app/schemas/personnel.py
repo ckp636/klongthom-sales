@@ -57,6 +57,7 @@ class PersonnelOut(PersonnelBase):
 
     p7PID: int
     fullName: str
+    p7LineName: str | None = None  # from the last LINE login; read-only
     p7LastLogin: datetime | None = None
     p7CreatedAt: datetime
     p7UpdatedAt: datetime | None = None

@@ -731,12 +731,12 @@
               <div style="display:flex; align-items:center; gap:8px;">
                 <div style="font-size:15px; font-weight:700; color:#1E2A26;">{{u.name}}</div>
                 <div style="{{u.roleStyle}}">{{u.roleLabel}}</div>
-                <div onClick="{{u.startEdit}}" title="แก้ไขชื่อ" style="cursor:pointer;color:#7A8580;padding:4px 6px;border-radius:6px;background:#F8F5EF;flex-shrink:0;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+                <div onClick="{{u.startEdit}}" title="แก้ไขชื่อที่แสดงในระบบ" style="cursor:pointer;color:#7A8580;padding:4px 6px;border-radius:6px;background:#F8F5EF;flex-shrink:0;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
               </div>
             </sc-if>
             <div style="font-size:12px; color:#9AA39D; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span>LINE:</span><span style="{{u.lineStyle}}">{{u.lineDisplayName}}</span>
-              <sc-if value="{{u.hasPassword}}" hint-placeholder-val="{{true}}"><span>· รหัสผ่าน: {{u.userName}}</span></sc-if>
+              <sc-if value="{{u.hasPassword}}" hint-placeholder-val="{{true}}"><span>· ชื่อผู้ใช้: {{u.userName}}</span></sc-if>
             </div>
             <div style="font-size:12px; color:#9AA39D;">ส่งยอดล่าสุด: {{u.lastStoreLabel}} · {{u.lastDateLabel}}</div>
           </div>
@@ -1859,7 +1859,8 @@ class Component extends DCLogic {
         avatarColor,
         // Only a real LINE userId (U + 32 hex) is a connected account; sample/training IDs are not.
         ...(() => { const linked = /^U[0-9a-f]{32}$/.test(person.p7LineUID || '');
-          return { lineDisplayName: linked ? 'เชื่อมต่อแล้ว' : 'ไม่ได้เชื่อมต่อ',
+          // connected: the person's current LINE name (refreshed at each LINE login)
+          return { lineDisplayName: linked ? (person.p7LineName || 'เชื่อมต่อแล้ว') : 'ไม่ได้เชื่อมต่อ',
             lineStyle: `font-weight:700; color:${linked ? '#16A34A' : '#B0432F'};` }; })(),
         hasPassword: !!person.p7User, userName: person.p7User || '',
         roleLabel: person.p7Role === 'admin' ? 'แอดมิน' : 'พนักงาน',

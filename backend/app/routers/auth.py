@@ -56,7 +56,8 @@ class LoginResponse(BaseModel):
     manualStorePick: bool = False  # settings.ALLOW_MANUAL_STORE_PICK
 
 
-def _finish_login(db: Session, person: Personnel, method: str, request: Request, response: Response) -> LoginResponse:
+def _finish_login(db: Session, person: Personnel, method: str, request: Request, response: Response,
+                  extra: dict | None = None) -> LoginResponse:
     if not person.p7Status:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "บัญชีนี้ถูกระงับ")
     person.p7LastLogin = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -64,7 +65,7 @@ def _finish_login(db: Session, person: Personnel, method: str, request: Request,
     log_service.write(db, LogCreate(
         l9Type="audit", l9Module="auth", l9Action="login",
         l9Page="/login", l9Component={"line": "btn_line_login", "password": "btn_password_login"}.get(method, "btn_dev_login"),
-        l9Pid=person.p7PID, l9Sid=person.p7Sid, l9NewVal={"method": method},
+        l9Pid=person.p7PID, l9Sid=person.p7Sid, l9NewVal={"method": method, **(extra or {})},
     ), request)
     issue_session(response, person.p7PID)
     return _login_response(person)
@@ -80,11 +81,15 @@ def _login_response(person: Personnel) -> LoginResponse:
 
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request, response: Response, db: Database):
-    line_user_id = verify_line_token(body.id_token)
-    person = personnel_repo.get_by_line_uid(db, line_user_id)
+    line = verify_line_token(body.id_token)
+    person = personnel_repo.get_by_line_uid(db, line.user_id)
     if not person:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ไม่พบบัญชีผู้ใช้ กรุณาติดต่อผู้ดูแลระบบ")
-    return _finish_login(db, person, "line", request, response)
+    extra = {}
+    if line.display_name and line.display_name != person.p7LineName:
+        extra = {"lineName": line.display_name, "oldLineName": person.p7LineName}
+        person.p7LineName = line.display_name
+    return _finish_login(db, person, "line", request, response, extra)
 
 
 @router.post("/login-dev", response_model=LoginResponse)
