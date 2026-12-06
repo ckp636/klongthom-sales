@@ -98,6 +98,11 @@ def verify_line_token(id_token: str) -> LineIdentity:
         logger.exception("LINE token verification request failed")
         raise HTTPException(503, "เชื่อมต่อ LINE ไม่ได้ กรุณาลองใหม่")
     if result.status_code in (400, 401):
+        try:  # LINE's reason (e.g. "IdToken expired."), never the token itself
+            reason = str(result.json().get("error_description", ""))[:120]
+        except Exception:
+            reason = ""
+        logger.warning("LINE rejected the ID token (HTTP %s): %s", result.status_code, reason)
         raise HTTPException(401, "LINE token ไม่ถูกต้องหรือหมดอายุ")
     if result.status_code != 200:
         logger.error("LINE verification returned HTTP %s", result.status_code)
