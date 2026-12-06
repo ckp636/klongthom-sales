@@ -73,6 +73,8 @@ async function login(p, user) {
   await p.getByPlaceholder('รหัสผ่าน').fill(PASSWORD);
   await tap(p, 'เข้าสู่ระบบ', 'last');
   await settle(p);
+  // login may open the form at the person's last store; these steps start from the home screen
+  if (await p.getByText('เปลี่ยนร้าน', { exact: true }).isVisible()) { await tap(p, 'เปลี่ยนร้าน'); await settle(p); }
 }
 
 // API helper running inside a logged-in page (uses its session cookie)
@@ -118,7 +120,9 @@ test('1. staff: wrong password, then login, pick store, validation, submit with 
   await p.getByPlaceholder('รหัสผ่าน').fill(PASSWORD);
   await tap(p, 'เข้าสู่ระบบ', 'last'); await settle(p);
   assert.match(await text(p), /สตาฟ หนึ่ง/);
-  await shot(p, '01-staff-home');
+  assert.match(await text(p), /ร้านล่าสุดของคุณ/, 'opens at the last store (manual pick is on in production)');
+  await shot(p, '01-staff-default-store');
+  await tap(p, 'เปลี่ยนร้าน'); await settle(p);
 
   await tap(p, 'หรือเลือกร้านค้าด้วยตนเอง');
   await p.getByText('กอล์ฟ', { exact: true }).first().click(); await settle(p);
