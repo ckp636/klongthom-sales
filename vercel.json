@@ -9,6 +9,7 @@
   "routes": [
     { "src": "/api/(.*)", "dest": "/api/index.py" },
     { "src": "/", "dest": "/index.html" },
+    { "src": "/app\\.html", "status": 308, "headers": { "Location": "/app" } },
     { "src": "/app", "dest": "/app.html" },
     { "src": "/index", "dest": "/index.html" },
     {

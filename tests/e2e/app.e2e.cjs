@@ -55,8 +55,12 @@ after(async () => {
   console.log(`\nUX audit: ${uxReport.length} screens, ${issues.length} findings` + (issues.length ? '\n' + issues.join('\n') : ''));
 });
 
-const LIFF_STUB = `window.liff = { init: async () => {}, isLoggedIn: () => false, login() {}, logout() {},
-  getIDToken: () => null, isInClient: () => false, scanCodeV2: async () => ({ value: '' }) };`;
+// Like the real SDK, every call before liff.init() throws.
+const LIFF_STUB = `(() => { let ready = false;
+  const need = f => (...a) => { if (!ready) throw new Error('liffId is necessary for liff.init()'); return f(...a); };
+  window.liff = { init: async ({ liffId }) => { if (!liffId) throw new Error('liffId is necessary for liff.init()'); ready = true; },
+    isLoggedIn: need(() => false), login: need(() => {}), logout: need(() => {}), getIDToken: need(() => null),
+    isInClient: need(() => false), scanCodeV2: need(async () => ({ value: '' })) }; })();`;
 
 async function openApp(viewport = PHONE, url = APP, context) {
   const ctx = context || await browser.newContext({ viewport, locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
@@ -349,15 +353,46 @@ test('loading message: hidden when fast, shown only when slow', async () => {
   await ctx.close();
 });
 
-test('staff: logout clears the screen and the session', async () => {
+test('staff: logout clears the screen and the session, also after a reload', async () => {
   const page = await openApp();
   await login(page, 'staff01');
+  await page.reload({ waitUntil: 'networkidle' }); await settle(page);  // session restored from the cookie, LINE SDK not started
+  assert.match(await text(page), /สตาฟ หนึ่ง/);
   await tap(page, 'ออกจากระบบ'); await settle(page);
   let t = await text(page);
-  assert.doesNotMatch(t, /สตาฟ หนึ่ง/); assert.match(t, /เข้าสู่ระบบ/);
+  assert.doesNotMatch(t, /สตาฟ หนึ่ง|liffId/); assert.match(t, /เข้าสู่ระบบ/);
   await page.reload({ waitUntil: 'networkidle' }); await settle(page);
   t = await text(page);
   assert.doesNotMatch(t, /สตาฟ หนึ่ง/, 'no session after logout + reload');
+  await page.context().close();
+});
+
+test('logout after the page sat open: slow, expired, offline all say what happened', async () => {
+  const page = await openApp();
+  await login(page, 'staff01');
+
+  // offline: stays logged in, Thai reason, can retry
+  await page.route('**/api/auth/logout', r => r.abort('internetdisconnected'));
+  await tap(page, 'ออกจากระบบ');
+  await expectVisible(page, 'ออกจากระบบไม่สำเร็จ — เชื่อมต่อ server ไม่ได้', 'offline logout');
+  await audit(page, '12b-logout-offline');
+  await page.unroute('**/api/auth/logout');
+
+  // database waking up: the button answers at once, a notice follows, then it finishes
+  await page.route('**/api/auth/logout', async r => { await new Promise(s => setTimeout(s, 6000)); await r.continue(); });
+  await tap(page, 'ออกจากระบบ');
+  await expectVisible(page, 'กำลังออกจากระบบ...', 'tap answers at once');
+  await expectVisible(page, 'server กำลังเริ่มทำงาน', 'slow logout explains the wait');
+  await audit(page, '12c-logout-slow');
+  await page.getByText('เข้าสู่ระบบ', { exact: true }).first().waitFor({ timeout: 15000 });
+  await page.unroute('**/api/auth/logout');
+
+  // session already expired: treated as logged out, no error
+  await login(page, 'staff01');
+  await page.context().clearCookies();
+  await tap(page, 'ออกจากระบบ'); await settle(page);
+  const t = await text(page);
+  assert.match(t, /เข้าสู่ระบบ/); assert.doesNotMatch(t, /สตาฟ หนึ่ง|ไม่สำเร็จ|กรุณาเข้าสู่ระบบ/);
   await page.context().close();
 });
 

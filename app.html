@@ -40,7 +40,7 @@
   <sc-if value="{{showSlowLoading}}" hint-placeholder-val="{{false}}">
     <div role="status" style="position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:150; display:flex; align-items:center; gap:8px; background:#1E2A26; color:#fff; font-size:13px; font-weight:600; padding:8px 14px; border-radius:100px; box-shadow:0 6px 18px rgba(0,0,0,0.18); animation:slideUp 0.25s ease;">
       <span style="width:14px; height:14px; border-radius:100px; border:2px solid rgba(255,255,255,0.35); border-top-color:#67D9B4; animation:ktSpin 0.8s linear infinite;"></span>
-      กำลังโหลดข้อมูล...
+      {{slowLoadingLabel}}
     </div>
   </sc-if>
   <sc-if value="{{pendingPhoto}}">
@@ -79,7 +79,7 @@
                   <sc-if value="{{isAdminUser}}" hint-placeholder-val="{{false}}">
                     <div onClick="{{goToAdminReport}}" style="font-size:12.5px; font-weight:700; color:#0E7C66; background:#F1EDE1; padding:8px 12px; border-radius:100px; cursor:pointer; white-space:nowrap;">รายงานยอดขาย →</div>
                   </sc-if>
-                  <div onClick="{{doLogout}}" style="font-size:13px; color:#B04A3B; font-weight:600; cursor:pointer; white-space:nowrap; padding:10px 0 10px 8px;">ออกจากระบบ</div>
+                  <div onClick="{{doLogout}}" style="font-size:13px; color:#B04A3B; font-weight:600; cursor:pointer; white-space:nowrap; padding:10px 0 10px 8px; opacity:{{logoutOpacity}};">{{logoutLabel}}</div>
                 </div>
               </div>
             </sc-if>
@@ -730,10 +730,14 @@
             <sc-if value="{{u.isNotEditing}}" hint-placeholder-val="{{true}}">
               <div style="display:flex; align-items:center; gap:8px;">
                 <div style="font-size:15px; font-weight:700; color:#1E2A26;">{{u.name}}</div>
+                <div style="{{u.roleStyle}}">{{u.roleLabel}}</div>
                 <div onClick="{{u.startEdit}}" title="แก้ไขชื่อ" style="cursor:pointer;color:#7A8580;padding:4px 6px;border-radius:6px;background:#F8F5EF;flex-shrink:0;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
               </div>
             </sc-if>
-            <div style="font-size:12px; color:#9AA39D;">ชื่อ LINE: {{u.lineDisplayName}}</div>
+            <div style="font-size:12px; color:#9AA39D; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span>LINE:</span><span style="{{u.lineStyle}}">{{u.lineDisplayName}}</span>
+              <sc-if value="{{u.hasPassword}}" hint-placeholder-val="{{true}}"><span>· รหัสผ่าน: {{u.userName}}</span></sc-if>
+            </div>
             <div style="font-size:12px; color:#9AA39D;">ส่งยอดล่าสุด: {{u.lastStoreLabel}} · {{u.lastDateLabel}}</div>
           </div>
           <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0;">
@@ -817,7 +821,7 @@
           <div onClick="{{goToUserManage}}" style="width:100%; background:#F1EDE1; color:#0E7C66; font-size:15px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:pointer;">จัดการข้อมูล →</div>
         </sc-if>
         <div onClick="{{goToHistory}}" style="width:100%; background:#F1EDE1; color:#0E7C66; font-size:15px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:pointer;">ประวัติส่งยอด →</div>
-        <div onClick="{{doLogout}}" style="width:100%; border:1.5px solid #DDD5C4; color:#B04A3B; font-size:14.5px; font-weight:700; padding:12px; border-radius:12px; text-align:center; cursor:pointer;">ออกจากระบบ</div>
+        <div onClick="{{doLogout}}" style="width:100%; border:1.5px solid #DDD5C4; color:#B04A3B; font-size:14.5px; font-weight:700; padding:12px; border-radius:12px; text-align:center; cursor:pointer; opacity:{{logoutOpacity}};">{{logoutLabel}}</div>
       </div>
     </div>
   </sc-if>
@@ -914,15 +918,23 @@ class Component extends DCLogic {
   API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? `http://${location.hostname}:8000` : '';
 
   LIFF_ID = '2010674864-18QwDZSk';
+  // LINE only returns to URLs under the LIFF endpoint (https://…/app); /app.html gets "400 Bad Request".
+  // Local static servers have no /app route, so they keep the file name.
+  APP_PATH = this.DEV_MODE ? '/app.html' : '/app';
 
   _liffInitPromise = null;
 
+  // Every LIFF call must wait for this: before liff.init() the SDK throws
+  // "liffId is necessary for liff.init()". A session restored from the cookie skips login,
+  // so init is started lazily by whoever needs LIFF first. A failed init may be retried.
   initLiff = () => {
     if (this.DEV_MODE) return Promise.resolve();
+    if (this._liffInitPromise) return this._liffInitPromise;
     this._liffInitPromise = (async () => {
       if (typeof liff === 'undefined') throw new Error('โหลด LINE SDK ไม่สำเร็จ กรุณาเปิดหน้าใหม่');
       await liff.init({ liffId: this.LIFF_ID });
     })();
+    this._liffInitPromise.catch(() => { this._liffInitPromise = null; });
     return this._liffInitPromise;
   };
 
@@ -957,6 +969,8 @@ class Component extends DCLogic {
     detailNotice: '',
     historyNotice: '',
     loadingSlow: false,
+    loggingOut: false,
+    loggingOutSlow: false,
     lastSubmission: null,
     justSubmitted: false,
     selectedHistory: null,
@@ -1039,9 +1053,13 @@ class Component extends DCLogic {
       request.headers['Content-Type'] = 'application/json';
       request.body = JSON.stringify(request.body);
     }
-    const response = await fetch(this.API_BASE + '/api' + path, request);
+    const response = await fetch(this.API_BASE + '/api' + path, request).catch(() => {
+      throw new Error('เชื่อมต่อ server ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+    });
     if (response.status === 204) return null;
-    const data = await response.json().catch(() => { throw new Error(`Server ส่งข้อมูลไม่ถูกต้อง (${response.status})`); });
+    const data = await response.json().catch(() => {
+      throw Object.assign(new Error(`server ไม่ตอบสนอง (${response.status}) กรุณาลองใหม่อีกครั้ง`), { status: response.status });
+    });
     if (!response.ok) {
       if (response.status === 401 && this.state.personnelId) this.resetSession('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
       const message = typeof data.detail === 'string' ? data.detail
@@ -1199,7 +1217,7 @@ class Component extends DCLogic {
 
   startScan = async () => {
     // In LIFF (production): use LINE's built-in QR scanner
-    if (!this.DEV_MODE && typeof liff !== 'undefined' && liff.isLoggedIn()) {
+    if (!this.DEV_MODE && typeof liff !== 'undefined' && await this.initLiff().then(() => liff.isLoggedIn(), () => false)) {
       try {
         const result = await liff.scanCodeV2();
         if (result?.value) this.handleQrResult(result.value);
@@ -1311,8 +1329,8 @@ class Component extends DCLogic {
       if (this.DEV_MODE) {
         session = await this.api('/auth/login-dev', { method: 'POST', body: { role: role === 'admin' ? 'admin' : 'staff' } });
       } else {
-        await (this._liffInitPromise || this.initLiff());
-        if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+        await this.initLiff();
+        if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.origin + this.APP_PATH + location.search }); return; }
         const idToken = liff.getIDToken();
         if (!idToken) throw new Error('LINE ไม่ได้ส่ง ID token กรุณาตรวจสอบสิทธิ์ openid');
         session = await this.api('/auth/login', { method: 'POST', body: { id_token: idToken } });
@@ -1341,11 +1359,27 @@ class Component extends DCLogic {
   };
 
   doLogout = async () => {
+    if (this.state.loggingOut) return;
+    this.setState({ loggingOut: true, loggingOutSlow: false, apiError: '' });
+    // A page left open lets Azure SQL pause; waking it can take up to a minute, so say so.
+    const slow = setTimeout(() => this.setState({ loggingOutSlow: true }), 4000);
     try {
-      await this.api('/auth/logout', { method: 'POST' });
-      if (!this.DEV_MODE && typeof liff !== 'undefined' && liff.isLoggedIn()) liff.logout();
-      this.resetSession();
-    } catch (error) { this.showError(error); }
+      try {
+        await this.api('/auth/logout', { method: 'POST' });
+      } catch (error) {
+        if (error.status !== 401) throw error;  // session had already expired: nothing left to end
+      }
+      this.resetSession();  // the server session is gone: never leave the screen logged in
+      if (!this.DEV_MODE && typeof liff !== 'undefined') {
+        await this.initLiff().then(() => { if (liff.isLoggedIn()) liff.logout(); })
+          .catch(error => console.error('[LIFF logout]', error));
+      }
+    } catch (error) {
+      this.showError(new Error(`ออกจากระบบไม่สำเร็จ — ${error.message}`));
+    } finally {
+      clearTimeout(slow);
+      this.setState({ loggingOut: false, loggingOutSlow: false });
+    }
   };
 
   setCash = (e) => this.setState({ cash: this.onlyDigits(e.target.value), cashError: false });
@@ -1580,7 +1614,7 @@ class Component extends DCLogic {
     const size = 600;
     try {
       const signed = await this.api(`/stores/${store.id}/qr`);
-      const qrText = location.origin + '/app.html' + signed.qrQuery;
+      const qrText = location.origin + this.APP_PATH + signed.qrQuery;
       const baseUrl = await QRCode.toDataURL(qrText, {
         width: size, margin: 2, errorCorrectionLevel: 'H',
         color: { dark: '#1E2A26', light: '#FFFFFF' },
@@ -1808,7 +1842,10 @@ class Component extends DCLogic {
 
     // User management rows
     const UM_COLORS = ['#0E7C66', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6', '#0EA5E9'];
-    const userManageRows = s.personnel.map(person => {
+    // Most recent login first; never-logged-in accounts last, by name.
+    const byLastLogin = [...s.personnel].sort((a, b) =>
+      (b.p7LastLogin || '').localeCompare(a.p7LastLogin || '') || a.fullName.localeCompare(b.fullName, 'th'));
+    const userManageRows = byLastLogin.map(person => {
       const name = person.fullName;
       const empRecs = s.allHistory.filter(r => r.pid === person.p7PID).sort((a, b) => b.date.localeCompare(a.date));
       const last = empRecs[0];
@@ -1820,7 +1857,13 @@ class Component extends DCLogic {
         name,
         initials,
         avatarColor,
-        lineDisplayName: person.p7LineUID ? 'เชื่อมต่อแล้ว' : 'ยังไม่เชื่อมต่อ',
+        // Only a real LINE userId (U + 32 hex) is a connected account; sample/training IDs are not.
+        ...(() => { const linked = /^U[0-9a-f]{32}$/.test(person.p7LineUID || '');
+          return { lineDisplayName: linked ? 'เชื่อมต่อแล้ว' : 'ไม่ได้เชื่อมต่อ',
+            lineStyle: `font-weight:700; color:${linked ? '#16A34A' : '#B0432F'};` }; })(),
+        hasPassword: !!person.p7User, userName: person.p7User || '',
+        roleLabel: person.p7Role === 'admin' ? 'แอดมิน' : 'พนักงาน',
+        roleStyle: `font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:100px; flex-shrink:0; background:${person.p7Role === 'admin' ? '#E0E7FF' : '#F1EDE1'}; color:${person.p7Role === 'admin' ? '#4338CA' : '#4E5854'};`,
         lastLogin: person.p7LastLogin ? new Date(person.p7LastLogin + 'Z').toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : '—',
         lastStoreLabel: last ? `${last.storeCode} ${last.storeName}` : '—',
         lastDateLabel: last ? `${fmtD(last.date)}${last.time ? ' ' + last.time : ''}` : '—',
@@ -2113,7 +2156,9 @@ class Component extends DCLogic {
       passwordLoginBtnStyle: `width:100%; background:#0E7C66; color:#fff; font-size:16px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:${s.loggingIn ? 'wait' : 'pointer'}; opacity:${s.loggingIn ? 0.7 : 1}; transition:opacity .15s;`,
       showPasswordToggle: s.passwordLoginOn && !s.passwordFormOpen, showPasswordForm: s.passwordLoginOn && s.passwordFormOpen,
       openPasswordForm: this.openPasswordForm,
-      showSlowLoading: s.loading && s.loadingSlow, loginUser: s.loginUser, loginPass: s.loginPass,
+      showSlowLoading: (s.loading && s.loadingSlow) || s.loggingOutSlow,
+      slowLoadingLabel: s.loggingOutSlow ? 'กำลังออกจากระบบ... server กำลังเริ่มทำงาน อาจใช้เวลาถึง 1 นาที' : 'กำลังโหลดข้อมูล...',
+      logoutLabel: s.loggingOut ? 'กำลังออกจากระบบ...' : 'ออกจากระบบ', logoutOpacity: s.loggingOut ? 0.6 : 1, loginUser: s.loginUser, loginPass: s.loginPass,
       setLoginUser: this.setLoginUser, setLoginPass: this.setLoginPass, doPasswordLogin: this.doPasswordLogin,
       hasEvidence: !!s.evidencePhoto, noEvidence: !s.evidencePhoto,
       evidencePhotoSrc: s.evidencePhoto || '',
