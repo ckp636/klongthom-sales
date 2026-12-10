@@ -1183,13 +1183,14 @@ class Component extends DCLogic {
     finally { this._loginBusy = false; this.setState({ loggingIn: false }); }
   };
 
-  applyLogin = async ({ personnel, manualStorePick, lastStore }) => {
-    // No QR this time: start at the store of their latest report, if it can be submitted to
-    // (its QR was scanned on this device before, or manual store pick is on).
+  applyLogin = async ({ personnel, manualStorePick, lastStore, lastStoreNoQr }) => {
+    // No QR this time: start at the store of their latest report (else home store) when it can be
+    // submitted to: reported there within 7 days (any device), its QR was scanned on this device,
+    // or manual store pick is on. Otherwise ask for a scan.
     let store = {};
     if (!this.state.storeCode && lastStore) {
       const sig = this.rememberedSig(lastStore.s7Code);
-      if (sig || manualStorePick) store = { storeCode: lastStore.s7Code, storeName: lastStore.s7Name,
+      if (sig || manualStorePick || lastStoreNoQr) store = { storeCode: lastStore.s7Code, storeName: lastStore.s7Name,
         qrShop: lastStore.s7Code, qrSig: sig, storeFromHistory: true };
     }
     this.setState({

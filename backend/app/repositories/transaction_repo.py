@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from sqlalchemy import Sequence, func, select
@@ -55,13 +55,29 @@ def get_all(
     return list(db.execute(q).scalars().all())
 
 
-def last_store(db: Session, pid: int) -> Store | None:
-    """Open store of the person's latest report (void ones included: they were there)."""
-    return db.scalars(
-        select(Store).join(Transaction, Transaction.t1Sid == Store.s7Sid)
-        .where(Transaction.t1Pid == pid, Store.s7Status == True)  # noqa: E712 (SQL Server)
-        .order_by(Transaction.t1CreatedAt.desc(), Transaction.t1TID.desc()).limit(1)
-    ).first()
+def last_store(db: Session, pid: int, since: datetime | None = None) -> Store | None:
+    """Open store of the person's latest report (void ones included: they were there),
+    optionally only among reports made at or after `since` (UTC)."""
+    q = (select(Store).join(Transaction, Transaction.t1Sid == Store.s7Sid)
+         .where(Transaction.t1Pid == pid, Store.s7Status == True))  # noqa: E712 (SQL Server)
+    if since is not None:
+        q = q.where(Transaction.t1CreatedAt >= since)
+    return db.scalars(q.order_by(Transaction.t1CreatedAt.desc(), Transaction.t1TID.desc()).limit(1)).first()
+
+
+def default_store(db: Session, person) -> Store | None:
+    """The store a login opens at: latest report's store, else the open home store."""
+    home = person.store if person.store and person.store.s7Status else None
+    return last_store(db, person.p7PID) or home
+
+
+def recent_store(db: Session, pid: int, days: int) -> Store | None:
+    """Open store of the person's latest report if that report is under `days` old (0 = none).
+    It may be submitted to again without scanning its QR."""
+    if days <= 0:
+        return None
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+    return last_store(db, pid, since=since)
 
 
 def get_by_id(db: Session, tid: int) -> Transaction | None:
