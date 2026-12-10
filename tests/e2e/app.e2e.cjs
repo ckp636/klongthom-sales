@@ -434,6 +434,22 @@ test('admin: dashboard numbers match the database', async () => {
     await tap(page, view); await settle(page);
     await audit(page, `15-admin-${view === 'รายพนักงาน' ? 'by-employee' : 'by-store'}`, { strictTargets: false });
   }
+  assert.match(await page.locator('th', { hasText: 'เงินสด' }).first().innerText(), /เงินสด/, 'desktop keeps the breakdown');
+  await page.context().close();
+});
+
+test('admin on a phone: report shows net only, no cash / transfer breakdown', async () => {
+  const page = await openApp(PHONE);
+  await login(page, 'admin01');
+  await tap(page, 'รายงานยอดขาย →'); await settle(page);
+  for (const view of ['รายการ', 'รายพนักงาน', 'รายร้านค้า']) {
+    await tap(page, view); await settle(page);
+    const t = await text(page);
+    assert.match(t, /ยอดสุทธิ/, `${view}: net total stays`);
+    assert.match(t, /สุทธิ/);
+    assert.doesNotMatch(t, /เงินสด|เงินโอน/, `${view}: breakdown hidden on a phone`);
+    await audit(page, `14m-admin-phone-${['list', 'employee', 'store'][['รายการ', 'รายพนักงาน', 'รายร้านค้า'].indexOf(view)]}`, { strictTargets: false });
+  }
   await page.context().close();
 });
 

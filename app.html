@@ -22,6 +22,13 @@
     .kt-app, .kt-app * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
     .kt-app input, .kt-app textarea, .kt-app select { -webkit-user-select:text; user-select:text; }
     @keyframes ktSpin { to { transform:rotate(360deg); } }
+    /* Phone: the sales report shows net totals only; the cash / transfer breakdown is desktop-only. */
+    @media (max-width: 640px) {
+      .kt-hide-mobile { display:none !important; }
+      .kt-summary { grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:10px !important; }
+      .kt-summary > :first-child { grid-column:1 / -1; }
+      .kt-report-table { min-width:520px !important; }
+    }
     #evidence-photo { width:100% !important; height:170px !important; display:block !important; }
   </style>
 </helmet>
@@ -423,16 +430,16 @@
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px;">
+      <div class="kt-summary" style="display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px;">
         <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
           <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ยอดสุทธิ</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalTodayDisplay}}</div>
         </div>
-        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
+        <div class="kt-hide-mobile" style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
           <div style="font-size:12px; color:#9AA39D; font-weight:600;">เงินสด</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalCashTodayDisplay}}</div>
         </div>
-        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
+        <div class="kt-hide-mobile" style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
           <div style="font-size:12px; color:#9AA39D; font-weight:600;">เงินโอน</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalTransferTodayDisplay}}</div>
         </div>
@@ -460,15 +467,15 @@
       <sc-if value="{{adminViewIsList}}" hint-placeholder-val="{{true}}">
         <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:20px; overflow-x:auto;">
           <div style="font-size:15px; font-weight:800; color:#1E2A26; margin-bottom:14px;">รายการนำส่งยอด</div>
-          <table style="width:100%; border-collapse:collapse; min-width:900px;">
+          <table class="kt-report-table" style="width:100%; border-collapse:collapse; min-width:900px;">
             <thead>
               <tr style="text-align:left; border-bottom:2px solid #F0EBDF;">
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">วันที่</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">ร้านค้า</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">พนักงาน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">เวลา / รอบ</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">หลักฐาน</th>
@@ -481,8 +488,8 @@
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:700; color:#1E2A26;">{{sub.storeLabel}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#4E5854;">{{sub.employee}}</td>
                   <td style="padding:12px 8px; font-size:13.5px; color:#7A8580;">{{sub.timeDisplay}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.cashDisplay}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.transferDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.cashDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.transferDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{sub.expenseCellColor}}; text-align:right; white-space:nowrap;">{{sub.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{sub.netDisplay}}</td>
                   <td style="padding:12px 8px;">
@@ -534,13 +541,13 @@
         </div>
         <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:20px; overflow-x:auto;">
           <div style="font-size:15px; font-weight:800; color:#1E2A26; margin-bottom:14px;">รายละเอียดยอดขายรายพนักงาน</div>
-          <table style="width:100%; border-collapse:collapse; min-width:620px;">
+          <table class="kt-report-table" style="width:100%; border-collapse:collapse; min-width:620px;">
             <thead>
               <tr style="text-align:left; border-bottom:2px solid #F0EBDF;">
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">พนักงาน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -551,8 +558,8 @@
                 <tr style="border-bottom:1px solid #F5F1E7;">
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:700; color:#1E2A26;">{{g.employee}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{g.netDisplay}}</td>
                   <td style="padding:8px 6px; text-align:center;">
@@ -602,13 +609,13 @@
         </div>
         <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:20px; overflow-x:auto;">
           <div style="font-size:15px; font-weight:800; color:#1E2A26; margin-bottom:14px;">รายละเอียดยอดขายรายร้านค้า</div>
-          <table style="width:100%; border-collapse:collapse; min-width:620px;">
+          <table class="kt-report-table" style="width:100%; border-collapse:collapse; min-width:620px;">
             <thead>
               <tr style="text-align:left; border-bottom:2px solid #F0EBDF;">
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">ร้านค้า</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
-                <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
+                <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -619,8 +626,8 @@
                 <tr style="border-bottom:1px solid #F5F1E7;">
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:700; color:#1E2A26;">{{g.storeLabel}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
-                  <td style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
+                  <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{g.netDisplay}}</td>
                   <td style="padding:8px 6px; text-align:center;">
