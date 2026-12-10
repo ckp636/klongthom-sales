@@ -877,7 +877,7 @@
     <div style="position:fixed; top:0; left:0; right:0; bottom:0; z-index:200; background:#000; display:flex; flex-direction:column;">
       <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 20px; background:rgba(0,0,0,0.65);">
         <div style="color:#fff; font-size:16px; font-weight:700;">สแกน QR รหัสร้านค้า</div>
-        <div onClick="{{stopScan}}" style="color:#fff; font-size:28px; line-height:1; cursor:pointer; padding:4px;">✕</div>
+        <div onClick="{{stopScan}}" title="ปิด" style="color:#fff; font-size:28px; line-height:1; cursor:pointer; min-width:44px; min-height:44px; display:flex; align-items:center; justify-content:center; margin:-8px -10px -8px 0;">✕</div>
       </div>
       <div style="flex:1; position:relative; overflow:hidden;">
         <div id="qr-video-container" style="width:100%; height:100%;"></div>
@@ -885,6 +885,32 @@
           <div style="width:220px; height:220px; border:3px solid #67D9B4; border-radius:16px; box-shadow:0 0 0 9999px rgba(0,0,0,0.45);"></div>
         </div>
         <div style="position:absolute; bottom:32px; left:0; right:0; text-align:center; color:rgba(255,255,255,0.65); font-size:14px; pointer-events:none;">เล็งกล้องไปที่ QR Code ในกรอบสีเขียว</div>
+        <sc-if value="{{hasCameraError}}" hint-placeholder-val="{{false}}">
+          <div style="position:absolute; inset:0; background:#12201B; display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto;">
+            <div role="alert" style="background:#fff; border-radius:18px; padding:22px; width:100%; max-width:380px; display:flex; flex-direction:column; gap:14px;">
+              <div style="font-size:17px; font-weight:800; color:#1E2A26;">{{cameraErrorTitle}}</div>
+              <sc-if value="{{cameraDenied}}" hint-placeholder-val="{{true}}">
+                <div style="font-size:14px; color:#4E5854; line-height:1.6;">
+                  เบราว์เซอร์ถูกตั้งไม่ให้เว็บนี้ใช้กล้อง เปิดสิทธิ์ก่อนแล้วกด "ขออนุญาตใช้กล้องอีกครั้ง"
+                  <div style="margin-top:8px;"><b>iPhone (Safari):</b> ปุ่ม ≡ หรือ aA ข้างช่องที่อยู่ → การตั้งค่าเว็บไซต์ → กล้อง → ถาม/อนุญาต</div>
+                  <div style="margin-top:4px;"><b>Android (Chrome):</b> ไอคอนหน้าช่องที่อยู่ → สิทธิ์ → กล้อง → อนุญาต</div>
+                </div>
+              </sc-if>
+              <sc-if value="{{cameraOtherError}}" hint-placeholder-val="{{false}}">
+                <div style="font-size:14px; color:#4E5854; line-height:1.6;">{{cameraErrorDetail}}</div>
+              </sc-if>
+              <div onClick="{{retryCamera}}" style="background:#0E7C66; color:#fff; font-size:15px; font-weight:700; padding:13px; border-radius:12px; text-align:center; cursor:pointer;">ขออนุญาตใช้กล้องอีกครั้ง</div>
+              <div style="position:relative; border:1.5px solid #0E7C66; color:#0E7C66; font-size:15px; font-weight:700; padding:12px; border-radius:12px; text-align:center; cursor:pointer; overflow:hidden;">
+                ถ่ายรูป QR แทน
+                <input type="file" accept="image/*" capture="environment" aria-label="ถ่ายรูป QR แทน" onChange="{{onQrPhoto}}" style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px;"/>
+              </div>
+              <sc-if value="{{hasQrPhotoError}}" hint-placeholder-val="{{false}}">
+                <div style="font-size:13.5px; color:#B0432F; font-weight:600;">{{qrPhotoError}}</div>
+              </sc-if>
+              <div onClick="{{stopScan}}" style="color:#4E5854; font-size:14px; font-weight:700; padding:10px; text-align:center; cursor:pointer;">ปิด</div>
+            </div>
+          </div>
+        </sc-if>
       </div>
     </div>
   </sc-if>
@@ -1035,6 +1061,8 @@ class Component extends DCLogic {
     qrShop: '',
     qrSig: '',
     scannerOpen: false,
+    cameraError: '',   // '' | 'denied' | 'nocamera' | 'other'
+    qrPhotoError: '',
     personnel: [],
     loading: false,
     apiError: '',
@@ -1304,7 +1332,10 @@ class Component extends DCLogic {
 
   startScan = async () => {
     // In LIFF (production): use LINE's built-in QR scanner
-    if (!this.DEV_MODE && typeof liff !== 'undefined' && await this.initLiff().then(() => liff.isLoggedIn(), () => false)) {
+    // Any LIFF failure (SDK missing, init or login check throwing) falls back to the browser camera.
+    const inLiff = !this.DEV_MODE && typeof liff !== 'undefined'
+      && await this.initLiff().then(() => liff.isLoggedIn()).catch(() => false);
+    if (inLiff) {
       try {
         const result = await liff.scanCodeV2();
         if (result?.value) this.handleQrResult(result.value);
@@ -1333,9 +1364,41 @@ class Component extends DCLogic {
       video.onloadedmetadata = () => { video.play(); this.scanLoop(); };
     } catch(e) {
       console.error('[Camera]', e);
-      this.setState({ scannerOpen: false });
-      alert('ไม่สามารถเปิดกล้องได้: ' + (e.message || e));
+      // Keep the scanner open with help, a retry (the browser asks again unless the site is set to deny)
+      // and a photo fallback: the system camera needs no camera permission for the page.
+      if (this._qrVideo) { this._qrVideo.remove(); this._qrVideo = null; }
+      this.setState({ cameraError: ['NotAllowedError', 'SecurityError'].includes(e?.name) ? 'denied'
+        : (e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError') ? 'nocamera' : 'other' });
     }
+  };
+  retryCamera = () => {
+    this.setState({ cameraError: '', qrPhotoError: '' });
+    setTimeout(() => this.mountCamera(), 50);
+  };
+  // Read a QR code from a photo (taken with the phone's own camera, or picked from the gallery).
+  onQrPhoto = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    this.setState({ qrPhotoError: '' });
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
+      });
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = typeof jsQR !== 'undefined' && jsQR(data.data, data.width, data.height, { inversionAttempts: 'attemptBoth' });
+      if (code?.data) this.handleQrResult(code.data);
+      else this.setState({ qrPhotoError: 'ไม่พบ QR Code ในรูป ลองถ่ายใหม่ให้ QR ชัดและเต็มกรอบ' });
+    } catch (err) {
+      console.error('[QR photo]', err);
+      this.setState({ qrPhotoError: 'เปิดรูปไม่ได้ ลองถ่ายใหม่อีกครั้ง' });
+    } finally { URL.revokeObjectURL(url); }
   };
 
   scanLoop = () => {
@@ -1361,7 +1424,7 @@ class Component extends DCLogic {
     this._qrVideo = null;
     this._qrCanvas = null;
     this._qrCtx = null;
-    this.setState({ scannerOpen: false });
+    this.setState({ scannerOpen: false, cameraError: '', qrPhotoError: '' });
   };
 
   handleQrResult = (raw) => {
@@ -2318,6 +2381,14 @@ class Component extends DCLogic {
       doLogout: this.doLogout,
 
       scannerOpen: s.scannerOpen, startScan: this.startScan, stopScan: this.stopScan,
+      hasCameraError: !!s.cameraError, cameraDenied: s.cameraError === 'denied',
+      cameraOtherError: !!s.cameraError && s.cameraError !== 'denied',
+      cameraErrorTitle: s.cameraError === 'denied' ? 'ยังไม่ได้รับอนุญาตให้ใช้กล้อง'
+        : s.cameraError === 'nocamera' ? 'ไม่พบกล้องบนเครื่องนี้' : 'เปิดกล้องไม่ได้',
+      cameraErrorDetail: s.cameraError === 'nocamera' ? 'ใช้ปุ่ม "ถ่ายรูป QR แทน" เพื่อเลือกรูป QR จากเครื่อง'
+        : 'กล้องอาจถูกแอปอื่นใช้อยู่ หรือเบราว์เซอร์ในแอปนี้ไม่รองรับ ลองอีกครั้ง หรือเปิดลิงก์ใน Safari / Chrome / LINE',
+      retryCamera: this.retryCamera, onQrPhoto: this.onQrPhoto,
+      hasQrPhotoError: !!s.qrPhotoError, qrPhotoError: s.qrPhotoError,
       simulateScan: this.simulateScan, demoStoreLabel: 'D1.1 กร แก้ว ผ้าปูโต๊ะ',
       toggleManualPick: this.toggleManualPick, manualPickAllowed: s.manualPickAllowed,
       manualPickOpen: s.manualPickAllowed && s.manualPick, stores,
