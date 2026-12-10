@@ -443,7 +443,7 @@
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalTransferTodayDisplay}}</div>
         </div>
         <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
-          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">รายได้</div>
+          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ยอดขาย</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalIncomeTodayDisplay}}</div>
         </div>
         <div style="background:#fff; border:1px solid #F0CFC2; border-radius:16px; padding:16px 14px;">
@@ -483,7 +483,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">เวลา / รอบ</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
-                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">ยอดขาย</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">หลักฐาน</th>
@@ -522,7 +522,7 @@
           <sc-if value="{{empTooltipVisible}}" hint-placeholder-val="{{false}}">
             <div style="position:absolute; top:14px; right:16px; z-index:10; background:#fff; border:1.5px solid #C3E0D6; border-radius:10px; padding:10px 14px; box-shadow:0 4px 18px rgba(0,0,0,0.12); display:flex; flex-direction:column; gap:5px; min-width:170px; pointer-events:none;">
               <div style="font-size:12px; font-weight:700; color:#1E2A26; margin-bottom:2px;">{{empTooltipLabel}}</div>
-              <div style="font-size:13px; color:#0E7C66; font-weight:600;">รายได้ ฿{{empTooltipInc}}</div>
+              <div style="font-size:13px; color:#0E7C66; font-weight:600;">ยอดขาย ฿{{empTooltipInc}}</div>
               <div style="font-size:13px; color:#B0432F; font-weight:600;">ค่าใช้จ่าย ฿{{empTooltipExp}}</div>
               <div style="font-size:13px; color:#1E2A26; font-weight:700; text-decoration:underline;">ยอดสุทธิ ฿{{empTooltipNet}}</div>
             </div>
@@ -557,7 +557,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
-                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">ยอดขาย</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -627,7 +627,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
-                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">ยอดขาย</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -672,7 +672,7 @@
                 <thead>
                   <tr style="border-bottom:2px solid #F0EBDF;">
                     <th style="padding:12px 8px 10px 0;font-size:13px;color:#9AA39D;font-weight:600;text-align:left;">วันที่</th>
-                    <th style="padding:12px 8px 10px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">รายได้</th>
+                    <th style="padding:12px 8px 10px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">ยอดขาย</th>
                     <th style="padding:12px 8px 10px;font-size:13px;color:#B0432F;font-weight:600;text-align:right;">(หัก)</th>
                     <th style="padding:12px 0 10px 8px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">สุทธิ</th>
                   </tr>
@@ -705,7 +705,7 @@
                 <thead>
                   <tr style="border-bottom:2px solid #F0EBDF;">
                     <th style="padding:12px 8px 10px 0;font-size:13px;color:#9AA39D;font-weight:600;text-align:left;">วันที่</th>
-                    <th style="padding:12px 8px 10px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">รายได้</th>
+                    <th style="padding:12px 8px 10px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">ยอดขาย</th>
                     <th style="padding:12px 8px 10px;font-size:13px;color:#B0432F;font-weight:600;text-align:right;">(หัก)</th>
                     <th style="padding:12px 0 10px 8px;font-size:13px;color:#9AA39D;font-weight:600;text-align:right;">สุทธิ</th>
                   </tr>

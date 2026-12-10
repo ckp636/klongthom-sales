@@ -425,8 +425,8 @@ test('admin: dashboard numbers match the database', async () => {
   });
   const net = money(t.match(/ยอดสุทธิ\s*(฿[\d,.]+)/)[1]);
   assert.equal(net, api.net, 'net card = sum of live reports today');
-  assert.equal(money(t.match(/รายได้\s*(฿[\d,.]+)/)[1]), api.income, 'income card = cash + transfer');
-  assert.match(t, /เงินสด ฿[\d,.]+ เงินโอน ฿[\d,.]+ รายได้ ฿[\d,.]+ \(หัก\) ค่าใช้จ่าย ฿[\d,.]+ ยอดสุทธิ ฿[\d,.]+ ร้านที่ส่งยอดแล้ว/,
+  assert.equal(money(t.match(/ยอดขาย\s*(฿[\d,.]+)/)[1]), api.income, 'income card = cash + transfer');
+  assert.match(t, /เงินสด ฿[\d,.]+ เงินโอน ฿[\d,.]+ ยอดขาย ฿[\d,.]+ \(หัก\) ค่าใช้จ่าย ฿[\d,.]+ ยอดสุทธิ ฿[\d,.]+ ร้านที่ส่งยอดแล้ว/,
     'summary cards follow the table order');
   assert.match(t, new RegExp(`ร้านที่ส่งยอดแล้ว ${api.stores}/2\\b`), 'reported / open stores (closed store not counted)');
   assert.doesNotMatch(t, /\d{4}-\d{2}-\d{2}/, 'dates are shown in Thai format, not ISO');
@@ -453,8 +453,8 @@ test('admin on a phone: report shows net only, no cash / transfer breakdown', as
     assert.match(t, /สุทธิ/);
     assert.doesNotMatch(t, /เงินสด|เงินโอน/, `${view}: breakdown hidden on a phone`);
     if (view === 'รายการ') {
-      assert.match(t, /รายได้ ฿[\d,.]+ \(หัก\) ค่าใช้จ่าย ฿[\d,.]+ ยอดสุทธิ ฿[\d,.]+ ร้านที่ส่งยอดแล้ว/, 'phone cards: income, expense, net, stores');
-      assert.match(t, /รายได้ \(หัก\) สุทธิ/, 'phone table: income column before (หัก)');
+      assert.match(t, /ยอดขาย ฿[\d,.]+ \(หัก\) ค่าใช้จ่าย ฿[\d,.]+ ยอดสุทธิ ฿[\d,.]+ ร้านที่ส่งยอดแล้ว/, 'phone cards: income, expense, net, stores');
+      assert.match(t, /ยอดขาย \(หัก\) สุทธิ/, 'phone table: income column before (หัก)');
     }
     await audit(page, `14m-admin-phone-${['list', 'employee', 'store'][['รายการ', 'รายพนักงาน', 'รายร้านค้า'].indexOf(view)]}`, { strictTargets: false });
   }
