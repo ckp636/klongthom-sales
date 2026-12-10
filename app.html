@@ -22,11 +22,14 @@
     .kt-app, .kt-app * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
     .kt-app input, .kt-app textarea, .kt-app select { -webkit-user-select:text; user-select:text; }
     @keyframes ktSpin { to { transform:rotate(360deg); } }
-    /* Phone: the sales report shows net totals only; the cash / transfer breakdown is desktop-only. */
+    /* Phone: the sales report shows income (cash + transfer) instead of the cash / transfer breakdown. */
+    .kt-show-mobile { display:none; }
+    /* Summary cards follow the table order: cash, transfer, income, (deduct) expense, net, stores reported. */
+    @media (min-width: 641px) and (max-width: 1000px) { .kt-summary { grid-template-columns:repeat(3, minmax(0,1fr)) !important; } }
     @media (max-width: 640px) {
       .kt-hide-mobile { display:none !important; }
+      th.kt-show-mobile, td.kt-show-mobile { display:table-cell; }
       .kt-summary { grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:10px !important; }
-      .kt-summary > :first-child { grid-column:1 / -1; }
       .kt-report-table { min-width:520px !important; }
     }
     #evidence-photo { width:100% !important; height:170px !important; display:block !important; }
@@ -430,26 +433,30 @@
         </div>
       </div>
 
-      <div class="kt-summary" style="display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px;">
-        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
-          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ยอดสุทธิ</div>
-          <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalTodayDisplay}}</div>
-        </div>
+      <div class="kt-summary" style="display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:14px;">
         <div class="kt-hide-mobile" style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
-          <div style="font-size:12px; color:#9AA39D; font-weight:600;">เงินสด</div>
+          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">เงินสด</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalCashTodayDisplay}}</div>
         </div>
         <div class="kt-hide-mobile" style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
-          <div style="font-size:12px; color:#9AA39D; font-weight:600;">เงินโอน</div>
+          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">เงินโอน</div>
           <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalTransferTodayDisplay}}</div>
         </div>
+        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
+          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">รายได้</div>
+          <div style="font-size:22px; font-weight:800; color:#1E2A26; margin-top:6px; white-space:nowrap;">฿{{totalIncomeTodayDisplay}}</div>
+        </div>
         <div style="background:#fff; border:1px solid #F0CFC2; border-radius:16px; padding:16px 14px;">
-          <div style="font-size:12px; color:#B0432F; font-weight:600;">(หัก) ค่าใช้จ่าย</div>
+          <div style="font-size:12px; color:#B0432F; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">(หัก) ค่าใช้จ่าย</div>
           <div style="font-size:22px; font-weight:800; color:#B0432F; margin-top:6px; white-space:nowrap;">฿{{totalExpenseTodayDisplay}}</div>
+        </div>
+        <div style="background:#fff; border:1px solid #EEE8DB; border-radius:16px; padding:16px 14px;">
+          <div style="font-size:12px; color:#9AA39D; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ยอดสุทธิ</div>
+          <div style="font-size:22px; font-weight:800; color:#0E7C66; margin-top:6px; white-space:nowrap;">฿{{totalTodayDisplay}}</div>
         </div>
         <div style="background:#0E7C66; border-radius:16px; padding:16px 14px;">
           <div style="font-size:12px; color:#CFEDE1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ร้านที่ส่งยอดแล้ว</div>
-          <div style="font-size:22px; font-weight:800; color:#fff; margin-top:6px;">{{reportedCount}}/{{totalStoreCount}}</div>
+          <div style="font-size:22px; font-weight:800; color:#fff; margin-top:6px; white-space:nowrap;">{{reportedCount}}/{{totalStoreCount}}</div>
         </div>
       </div>
 
@@ -476,6 +483,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">เวลา / รอบ</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D;">หลักฐาน</th>
@@ -490,6 +498,7 @@
                   <td style="padding:12px 8px; font-size:13.5px; color:#7A8580;">{{sub.timeDisplay}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.cashDisplay}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{sub.transferDisplay}}</td>
+                  <td class="kt-show-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right; white-space:nowrap;">฿{{sub.totalDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{sub.expenseCellColor}}; text-align:right; white-space:nowrap;">{{sub.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{sub.netDisplay}}</td>
                   <td style="padding:12px 8px;">
@@ -548,6 +557,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -560,6 +570,7 @@
                   <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
+                  <td class="kt-show-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right; white-space:nowrap;">฿{{g.incomeDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{g.netDisplay}}</td>
                   <td style="padding:8px 6px; text-align:center;">
@@ -616,6 +627,7 @@
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">จำนวนวันที่ส่ง</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินสด</th>
                 <th class="kt-hide-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">เงินโอน</th>
+                <th class="kt-show-mobile" style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">รายได้</th>
                 <th style="padding:10px 8px; font-size:13px; color:#B0432F; text-align:right;">(หัก)</th>
                 <th style="padding:10px 8px; font-size:13px; color:#9AA39D; text-align:right;">สุทธิ</th>
                 <th style="padding:10px 8px;"></th>
@@ -628,6 +640,7 @@
                   <td style="padding:12px 8px; font-size:14px; color:#4E5854; text-align:right;">{{g.days}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.cashDisplay}}</td>
                   <td class="kt-hide-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right;">฿{{g.transferDisplay}}</td>
+                  <td class="kt-show-mobile" style="padding:12px 8px; font-size:14px; color:#1E2A26; text-align:right; white-space:nowrap;">฿{{g.incomeDisplay}}</td>
                   <td style="padding:12px 8px; font-size:14px; color:{{g.expenseCellColor}}; text-align:right;">{{g.expenseCell}}</td>
                   <td style="padding:12px 8px; font-size:14.5px; font-weight:800; color:#0E7C66; text-align:right;">฿{{g.netDisplay}}</td>
                   <td style="padding:8px 6px; text-align:center;">
@@ -1968,7 +1981,7 @@ class Component extends DCLogic {
       empMap.set(r.pid, e);
     });
     const groupedByEmployee = [...empMap.values()]
-      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
+      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), incomeDisplay: fmt(g.cash + g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
       .sort((a, b) => (b.cash + b.transfer - b.expense) - (a.cash + a.transfer - a.expense));
 
     const storeMap = new Map();
@@ -1979,7 +1992,7 @@ class Component extends DCLogic {
       storeMap.set(key, g);
     });
     const groupedByStore = [...storeMap.values()]
-      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
+      .map(g => ({ ...g, days: g.dates.size, cashDisplay: fmt(g.cash), transferDisplay: fmt(g.transfer), incomeDisplay: fmt(g.cash + g.transfer), expenseCell: g.expense > 0 ? `฿${fmt(g.expense)}` : '—', expenseCellColor: g.expense > 0 ? '#B0432F' : '#C8C2B4', netDisplay: fmt(g.cash + g.transfer - g.expense) }))
       .sort((a, b) => (b.cash + b.transfer - b.expense) - (a.cash + a.transfer - a.expense));
 
     // Pagination + detail modals
@@ -2386,6 +2399,7 @@ class Component extends DCLogic {
 
       submissionsToday,
       totalTodayDisplay: fmt(totalToday), totalCashTodayDisplay: fmt(totalCashToday), totalTransferTodayDisplay: fmt(totalTransferToday),
+      totalIncomeTodayDisplay: fmt(totalCashToday + totalTransferToday),
       totalExpenseTodayDisplay: fmt(totalExpenseToday), hasAdminExpense: totalExpenseToday > 0,
       reportedCount: reportedCodes.size, totalStoreCount: s.stores.filter(st => st.active).length,
       hasNotReported: notReportedStores.length > 0, notReportedCount: notReportedStores.length, notReportedStores,
