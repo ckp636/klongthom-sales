@@ -724,6 +724,16 @@
         </div>
       </div>
       <sc-if value="{{isUserTab}}" hint-placeholder-val="{{true}}">
+      <div style="display:flex; align-items:center; gap:10px; background:#fff; border-radius:14px; padding:6px 8px 6px 16px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA39D" stroke-width="2.2" stroke-linecap="round" style="flex-shrink:0;"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" enterkeyhint="search" value="{{userSearch}}" onInput="{{setUserSearch}}" placeholder="ค้นหาชื่อในระบบ หรือชื่อ LINE" aria-label="ค้นหาผู้ใช้งาน" style="flex:1; min-width:0; font-size:16px; color:#1E2A26; border:none; outline:none; padding:8px 0; background:transparent; font-family:inherit;"/>
+        <sc-if value="{{hasUserSearch}}" hint-placeholder-val="{{false}}">
+          <div onClick="{{clearUserSearch}}" title="ล้างคำค้นหา" style="min-width:36px; height:36px; border-radius:10px; background:#F1EDE1; color:#4E5854; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px; flex-shrink:0;">✕</div>
+        </sc-if>
+      </div>
+      <sc-if value="{{hasUserSearch}}" hint-placeholder-val="{{false}}">
+        <div style="font-size:13px; color:#7A8580; margin-top:-6px; padding-left:4px;">{{userSearchSummary}}</div>
+      </sc-if>
       <sc-for list="{{userManageRows}}" as="u" hint-placeholder-count="5">
         <div style="background:#fff; border-radius:16px; padding:16px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
           <div style="width:46px;height:46px;border-radius:100px;background:{{u.avatarColor}};color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;flex-shrink:0;">{{u.initials}}</div>
@@ -763,6 +773,12 @@
       </sc-for>
       </sc-if>
       <sc-if value="{{isStoreTab}}" hint-placeholder-val="{{false}}">
+        <div style="display:flex; justify-content:flex-end;">
+          <div onClick="{{downloadStoreQrPdf}}" title="ดาวน์โหลด PDF ขนาด A4 รวม QR Code ทุกร้านที่ใช้งานได้" style="{{qrPdfButtonStyle}}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15l3 3 3-3"/></svg>
+            <span>{{qrPdfButtonLabel}}</span>
+          </div>
+        </div>
         <sc-for list="{{storeManageRows}}" as="st" hint-placeholder-count="5">
           <div style="background:#fff; border-radius:16px; padding:16px 20px; display:flex; align-items:center; gap:14px;">
             <div style="width:48px;height:48px;border-radius:12px;background:#F1EDE1;color:#0E7C66;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;">{{st.code}}</div>
@@ -1036,6 +1052,8 @@ class Component extends DCLogic {
     storeEditStatusDraft: true,
     qrStoreCode: null,
     qrDataUrl: '',
+    userSearch: '',
+    qrPdfBusy: false,
   };
 
   fmt(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -1685,35 +1703,94 @@ class Component extends DCLogic {
   };
   cancelEditStore = () => this.setState({ storeEditCode: null });
 
+  // Signed store QR drawn on a canvas, store code in the middle (error correction H keeps it scannable).
+  storeQrCanvas = async (store, size = 600) => {
+    const signed = await this.api(`/stores/${store.id}/qr`);
+    const qrText = location.origin + this.APP_PATH + signed.qrQuery;
+    const baseUrl = await QRCode.toDataURL(qrText, {
+      width: size, margin: 2, errorCorrectionLevel: 'H',
+      color: { dark: '#1E2A26', light: '#FFFFFF' },
+    });
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = baseUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, size, size);
+    const bw = size * 0.22, bh = size * 0.13;
+    const bx = (size - bw) / 2, by = (size - bh) / 2;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(bx - 6, by - 6, bw + 12, bh + 12);
+    ctx.fillStyle = '#0E7C66';
+    ctx.font = `bold ${Math.floor(size * 0.075)}px Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(store.code, size / 2, size / 2);
+    return canvas;
+  };
   openStoreQR = async (code) => {
     const store = this.state.stores.find(st => st.code === code);
-    const size = 600;
     try {
-      const signed = await this.api(`/stores/${store.id}/qr`);
-      const qrText = location.origin + this.APP_PATH + signed.qrQuery;
-      const baseUrl = await QRCode.toDataURL(qrText, {
-        width: size, margin: 2, errorCorrectionLevel: 'H',
-        color: { dark: '#1E2A26', light: '#FFFFFF' },
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, size, size);
-        const bw = size * 0.22, bh = size * 0.13;
-        const bx = (size - bw) / 2, by = (size - bh) / 2;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(bx - 6, by - 6, bw + 12, bh + 12);
-        ctx.fillStyle = '#0E7C66';
-        ctx.font = `bold ${Math.floor(size * 0.075)}px Arial, sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(code, size / 2, size / 2);
-        this.setState({ qrStoreCode: code, qrDataUrl: canvas.toDataURL('image/png') });
-      };
-      img.src = baseUrl;
+      const canvas = await this.storeQrCanvas(store);
+      this.setState({ qrStoreCode: code, qrDataUrl: canvas.toDataURL('image/png') });
     } catch(error) { this.showError(error); }
   };
+  loadScript = (src) => new Promise((resolve, reject) => {
+    if (window.jspdf) { resolve(); return; }  // loaded on first use only: staff screens never pay for it
+    const el = document.createElement('script');
+    el.src = src; el.onload = () => resolve(); el.onerror = () => reject(new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต'));
+    document.head.appendChild(el);
+  });
+  // A4 PDF, 6 cards a page (2 × 3), one per active store. Each page is drawn on a canvas first so
+  // Thai store names use the page's own font (jsPDF has no Thai font of its own).
+  downloadStoreQrPdf = async () => {
+    if (this.state.qrPdfBusy) return;
+    const stores = this.state.stores.filter(st => this.state.storeStatus[st.code] !== false)
+      .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+    if (!stores.length) { this.showError(new Error('ยังไม่มีร้านค้าที่ใช้งานได้')); return; }
+    this.setState({ qrPdfBusy: true });
+    try {
+      await this.loadScript('https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js');
+      await document.fonts.load('700 40px "Noto Sans Thai"').catch(() => {});
+      const qrs = [];
+      for (const st of stores) qrs.push(await this.storeQrCanvas(st, 800));  // one at a time: gentle on the API
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const PX = 6;                                  // canvas px per mm (~150 dpi)
+      const W = 210, H = 297, COLS = 2, ROWS = 3, M = 10;
+      const cw = (W - 2 * M) / COLS, ch = (H - 2 * M) / ROWS;
+      const font = (size, weight = 700) => `${weight} ${size * PX}px "Noto Sans Thai", "Noto Sans", sans-serif`;
+      for (let p = 0; p * COLS * ROWS < stores.length; p++) {
+        const page = document.createElement('canvas');
+        page.width = W * PX; page.height = H * PX;
+        const ctx = page.getContext('2d');
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, page.width, page.height);
+        stores.slice(p * COLS * ROWS, (p + 1) * COLS * ROWS).forEach((st, i) => {
+          const x = M + (i % COLS) * cw, y = M + Math.floor(i / COLS) * ch;
+          ctx.setLineDash([2 * PX, 1.5 * PX]); ctx.strokeStyle = '#C8C2B4'; ctx.lineWidth = 0.3 * PX;
+          ctx.strokeRect(x * PX, y * PX, cw * PX, ch * PX);   // cut line
+          ctx.setLineDash([]);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          const cx = (x + cw / 2) * PX;
+          ctx.fillStyle = '#0E7C66'; ctx.font = font(7.5);
+          ctx.fillText(st.code, cx, (y + 12) * PX);
+          ctx.fillStyle = '#1E2A26'; ctx.font = font(4.6, 600);
+          ctx.fillText(st.name, cx, (y + 18.5) * PX, (cw - 8) * PX);
+          const q = 62;                               // QR side in mm
+          ctx.drawImage(qrs[p * COLS * ROWS + i], cx - (q / 2) * PX, (y + 21) * PX, q * PX, q * PX);
+          ctx.fillStyle = '#4E5854'; ctx.font = font(3.4, 500);
+          ctx.fillText('สแกนด้วย LINE เพื่อส่งยอดขาย', cx, (y + ch - 4) * PX, (cw - 8) * PX);
+        });
+        if (p > 0) pdf.addPage();
+        pdf.addImage(page.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, H);
+      }
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+      pdf.save(`QR-ร้านค้า-${today}.pdf`);
+    } catch (error) { this.showError(error); }
+    finally { this.setState({ qrPdfBusy: false }); }
+  };
+  setUserSearch = (e) => this.setState({ userSearch: e.target.value });
+  clearUserSearch = () => this.setState({ userSearch: '' });
   closeStoreQR = () => this.setState({ qrStoreCode: null, qrDataUrl: '' });
   startEditUser = (person) => this.setState({ userManageEditName: person.p7PID, userManageNameDraft: person.fullName });
   setUserNameDraft = (e) => this.setState({ userManageNameDraft: e.target.value });
@@ -1919,7 +1996,12 @@ class Component extends DCLogic {
     // User management rows
     const UM_COLORS = ['#0E7C66', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6', '#0EA5E9'];
     // Most recent login first; never-logged-in accounts last, by name.
-    const byLastLogin = [...s.personnel].sort((a, b) =>
+    // Search: system name (ชื่อในระบบ), LINE display name or login username; case- and space-insensitive.
+    const norm = (v) => (v || '').toLocaleLowerCase('th').replace(/\s+/g, '');
+    const userQuery = norm(s.userSearch);
+    const matchesSearch = (person) => !userQuery ||
+      [person.fullName, person.p7LineName, person.p7User].some(v => norm(v).includes(userQuery));
+    const byLastLogin = s.personnel.filter(matchesSearch).sort((a, b) =>
       (b.p7LastLogin || '').localeCompare(a.p7LastLogin || '') || a.fullName.localeCompare(b.fullName, 'th'));
     const userManageRows = byLastLogin.map(person => {
       const name = person.fullName;
@@ -2354,6 +2436,12 @@ class Component extends DCLogic {
       goToUserManage: this.goToUserManage,
       backFromUserManage: this.backFromUserManage,
       userManageRows, userManageNameDraft: s.userManageNameDraft, setUserNameDraft: this.setUserNameDraft,
+      userSearch: s.userSearch, setUserSearch: this.setUserSearch, clearUserSearch: this.clearUserSearch,
+      hasUserSearch: !!userQuery,
+      userSearchSummary: userManageRows.length ? `พบ ${userManageRows.length} จาก ${s.personnel.length} คน` : `ไม่พบผู้ใช้งานที่ตรงกับ "${s.userSearch.trim()}"`,
+      downloadStoreQrPdf: this.downloadStoreQrPdf,
+      qrPdfButtonLabel: s.qrPdfBusy ? 'กำลังสร้าง PDF…' : 'PDF QR ทุกร้าน (A4)',
+      qrPdfButtonStyle: `display:flex; align-items:center; gap:8px; padding:10px 16px; min-height:42px; border-radius:12px; font-size:14px; font-weight:700; cursor:${s.qrPdfBusy ? 'wait' : 'pointer'}; background:${s.qrPdfBusy ? '#9AA39D' : '#0E7C66'}; color:#fff;`,
       isUserTab: s.userManageTab !== 'stores',
       isStoreTab: s.userManageTab === 'stores',
       userManageTabShort: s.userManageTab === 'stores' ? 'ร้านค้า' : 'ผู้ใช้งาน',

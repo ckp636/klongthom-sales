@@ -498,6 +498,19 @@ test('admin: suspend a user blocks their login; store rename + QR', async () => 
   await tap(page, 'จัดการข้อมูล →'); await settle(page);
   await audit(page, '17-manage-users', { strictTargets: false });
 
+  const search = page.getByLabel('ค้นหาผู้ใช้งาน');
+  await search.fill('สอง'); await settle(page);
+  let t = await text(page);
+  assert.match(t, /สตาฟ สอง/);
+  assert.doesNotMatch(t, /แอดมิน หนึ่ง/, 'search hides non-matching users');
+  assert.match(t, /พบ 1 จาก \d+ คน/);
+  await audit(page, '17b-manage-users-search', { strictTargets: false });
+  await search.fill('ไม่มีคนนี้'); await settle(page);
+  assert.match(await text(page), /ไม่พบผู้ใช้งานที่ตรงกับ/);
+  await page.locator('[title="ล้างคำค้นหา"]').click(); await settle(page);
+  t = await text(page);
+  assert.match(t, /แอดมิน หนึ่ง/); assert.match(t, /สตาฟ สอง/);
+
   const row = page.getByText('สตาฟ สอง', { exact: true }).locator('xpath=ancestor::div[.//text()[contains(., "login ล่าสุด")]][1]');
   await row.getByText('ระงับ', { exact: true }).last().click(); await settle(page);
   assert.match(await row.innerText(), /เปิดใช้งาน/);
@@ -522,6 +535,18 @@ test('admin: suspend a user blocks their login; store rename + QR', async () => 
   await page.waitForTimeout(800);
   assert.ok(await page.locator('img[src^="data:image"]').count() >= 1, 'QR image is drawn');
   await audit(page, '19-store-qr', { strictTargets: false });
+  await tap(page, 'ปิด'); await settle(page);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30000 }),
+    page.getByText('PDF QR ทุกร้าน (A4)', { exact: true }).click(),
+  ]);
+  assert.match(download.suggestedFilename(), /^QR-ร้านค้า-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdfPath = path.join(__dirname, 'screenshots', 'store-qr.pdf');
+  await download.saveAs(pdfPath);
+  const pdf = fs.readFileSync(pdfPath);
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.match(pdf.toString('latin1'), /\/MediaBox \[0 0 595\.2\d* 841\.8\d*\]/, 'A4 page');
   void storeRow;
   await page.context().close();
 });
