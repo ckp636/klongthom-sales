@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     # an admin re-activates it (0 = off). "Used" = last login, or an admin edit.
     LOGIN_INACTIVE_DAYS: int = Field(90, ge=0)
 
+    # A store the person reported at within this many days may be submitted to again
+    # without scanning its QR (0 = off: always scan, unless ALLOW_MANUAL_STORE_PICK).
+    RECENT_STORE_NO_QR_DAYS: int = Field(7, ge=0)
+
     # Connections opened in the background at startup (0 = off).
     DB_WARM_CONNECTIONS: int = Field(3, ge=0, le=10)
 

@@ -59,6 +59,7 @@ class LoginResponse(BaseModel):
     store: StoreOut | None = None  # home store, if the person has one
     lastStore: StoreOut | None = None  # store of their latest report, else home store: the default
     manualStorePick: bool = False  # settings.ALLOW_MANUAL_STORE_PICK
+    lastStoreNoQr: bool = False  # lastStore had a report within RECENT_STORE_NO_QR_DAYS: submit without a scan
     registered: bool = False  # this login created the account (first LINE login at a store QR)
 
 
@@ -93,9 +94,10 @@ def _finish_login(db: Session, person: Personnel, method: str, request: Request,
 
 
 def _login_response(db: Session, person: Personnel) -> LoginResponse:
-    home = person.store if person.store and person.store.s7Status else None
-    last = transaction_repo.last_store(db, person.p7PID) or home
+    last = transaction_repo.default_store(db, person)
+    recent = transaction_repo.recent_store(db, person.p7PID, settings.RECENT_STORE_NO_QR_DAYS)
     return LoginResponse(
+        lastStoreNoQr=bool(last and recent and recent.s7Sid == last.s7Sid),
         personnel=PersonnelOut.model_validate(person),
         store=StoreOut.model_validate(person.store) if person.store else None,
         lastStore=StoreOut.model_validate(last) if last else None,

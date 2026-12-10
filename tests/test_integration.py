@@ -331,6 +331,35 @@ class IntegrationTests(unittest.TestCase):
             self.assertNotIn("p7PwdHash", ok.text)
             self.assertEqual(self.client.get("/api/auth/me").json()["personnel"]["p7PID"], 2)
 
+    def test_store_reported_within_7_days_needs_no_qr(self):
+        with self.session.begin() as db:
+            db.add(Store(s7Sid=2, s7Code="B2", s7Name="ร้านสอง", s7QrVer=1, s7Status=True))
+            db.get(Personnel, 1).p7Sid = 2  # a home store alone is not enough
+        self.assertFalse(self.login().json()["lastStoreNoQr"])
+        self.assertEqual(self.submit(storeCode="B2", qrSig=None).status_code, 403, "home store, no report: QR needed")
+        self.assertEqual(self.submit(qrSig=None).status_code, 403, "no report: QR needed")
+        first = self.submit(t1Shift="morning").json()  # first report at A1, by QR
+        me = self.client.get("/api/auth/me").json()
+        self.assertEqual((me["lastStore"]["s7Code"], me["lastStoreNoQr"]), ("A1", True))
+        again = self.submit(qrSig=None, t1Shift="evening")
+        self.assertEqual(again.status_code, 201, "reported at A1 today: no QR needed")
+        self.assertEqual(self.submit(storeCode="B2", qrSig=None, t1Shift="morning").status_code, 403,
+                         "any other store still needs its QR")
+        self.assertEqual(self.submit(qrSig="0" * 32, t1Date="2026-11-11").status_code, 403, "a bad QR is still rejected")
+        with self.session() as db:
+            logs = db.scalars(select(Log).where(Log.l9Action == "create").order_by(Log.l9LID)).all()
+            self.assertIn('"storeVia": "qr"', logs[0].l9NewVal)
+            self.assertIn('"storeVia": "last_store"', logs[1].l9NewVal)
+        with self.session.begin() as db:  # both reports are now 8 days old
+            old = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=8)
+            for txn in db.scalars(select(Transaction)):
+                txn.t1CreatedAt = old
+        self.assertFalse(self.client.get("/api/auth/me").json()["lastStoreNoQr"])
+        self.assertEqual(self.submit(qrSig=None, t1Date="2026-11-12").status_code, 403, "over 7 days: scan again")
+        with patch.object(settings, "RECENT_STORE_NO_QR_DAYS", 10):
+            self.assertEqual(self.submit(qrSig=None, t1Date="2026-11-12").status_code, 201, "window is a setting")
+        self.assertTrue(first["t1TID"])
+
     def test_manual_store_pick_switch(self):
         self.assertFalse(self.login().json()["manualStorePick"])
         self.assertEqual(self.submit(qrSig=None).status_code, 403)

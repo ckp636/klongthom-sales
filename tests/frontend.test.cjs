@@ -170,7 +170,7 @@ test('an earlier load still fills the screen while a newer one is pending, never
   assert.equal(c.state.allHistory.length, 0);
 });
 
-test('login starts at the last store; a scanned QR wins; no QR memory and no manual pick: scan', async () => {
+test('login starts at the last store; a scanned QR wins; no QR memory, no recent report, no manual pick: scan', async () => {
   const lastStore = { s7Code: 'B2', s7Name: 'ร้านสอง' };
   const memory = new Map();
   const storage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) };
@@ -179,6 +179,13 @@ test('login starts at the last store; a scanned QR wins; no QR memory and no man
   context.localStorage = storage;
   await c.applyLogin({ personnel: person, lastStore });
   assert.equal(c.state.screen, 'scan', 'cannot submit there without its QR: ask for a scan');
+
+  ({ c, context } = setup(async () => response([])));
+  context.localStorage = storage;
+  await c.applyLogin({ personnel: person, lastStore, lastStoreNoQr: true });
+  assert.equal(c.state.screen, 'form', 'reported there within 7 days: opens there on any device');
+  assert.equal(c.state.storeCode, 'B2');
+  assert.equal(c.state.qrSig, '', 'no QR on this device: the server accepts that store without one');
 
   ({ c, context } = setup(async () => response([])));
   context.localStorage = storage;
