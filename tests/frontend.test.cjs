@@ -349,6 +349,31 @@ test('user management: latest login first, role shown, only a real LINE ID count
   assert.deepEqual(plain(rows.map(r => r.userName)), ['admin01', 'staff02', '', '']);
 });
 
+test('user management search matches system name, LINE name or username', () => {
+  const { c } = setup();
+  Object.assign(c.state, {
+    isAdminUser: true, allHistory: [],
+    personnel: [
+      { ...person, p7PID: 1, fullName: 'สมชาย ใจดี', p7Status: true, p7LineUID: 'U' + 'a1'.repeat(16), p7LineName: 'Moo Daeng' },
+      { ...person, p7PID: 2, fullName: 'สตาฟ สอง', p7Status: true, p7User: 'staff02' },
+      { ...person, p7PID: 3, fullName: 'มานี มีนา', p7Status: true, p7LineName: '✨ฟ้า✨' },
+    ],
+  });
+  const names = (q) => { c.state.userSearch = q; return JSON.parse(JSON.stringify(c.renderVals().userManageRows.map(r => r.name))); };
+  assert.deepEqual(names('ใจดี'), ['สมชาย ใจดี']);
+  assert.deepEqual(names('moo daeng'), ['สมชาย ใจดี'], 'LINE name, case and spaces ignored');
+  assert.deepEqual(names('ฟ้า'), ['มานี มีนา']);
+  assert.deepEqual(names('STAFF02'), ['สตาฟ สอง']);
+  assert.equal(names('').length, 3);
+  assert.equal(c.renderVals().hasUserSearch, false);
+  names('ไม่มีใคร');
+  const v = c.renderVals();
+  assert.equal(v.userManageRows.length, 0);
+  assert.equal(v.userSearchSummary, 'ไม่พบผู้ใช้งานที่ตรงกับ "ไม่มีใคร"');
+  names('สตาฟ');
+  assert.equal(c.renderVals().userSearchSummary, 'พบ 1 จาก 3 คน');
+});
+
 test('personnel management includes staff with no reports; names are not IDs', () => {
   const { c } = setup();
   form(c);
