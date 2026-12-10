@@ -308,6 +308,37 @@ test('staff: same store + date + shift twice is refused with a clear reason', as
   await page.context().close();
 });
 
+test('staff: camera refused → Thai help, retry, and a QR photo still opens the store', async () => {
+  const ctx = await browser.newContext({ viewport: PHONE, locale: 'th-TH', timezoneId: 'Asia/Bangkok', permissions: [] });
+  const page = await openApp(PHONE, APP, ctx);
+  await login(page, 'staff01');  // lands on the scan screen
+  await page.evaluate(() => {  // the user said "no" to the camera
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('denied', 'NotAllowedError'); };
+  });
+  await tap(page, 'แตะเพื่อเปิดกล้อง');
+  await page.getByText('ยังไม่ได้รับอนุญาตให้ใช้กล้อง').waitFor({ timeout: 10000 });
+  let t = await text(page);
+  assert.match(t, /ยังไม่ได้รับอนุญาตให้ใช้กล้อง/);
+  assert.match(t, /การตั้งค่าเว็บไซต์ → กล้อง/, 'says how to turn the camera back on');
+  assert.doesNotMatch(t, /not allowed by the user agent/i, 'no raw English browser error');
+  await audit(page, '12b-camera-denied');
+  await tap(page, 'ขออนุญาตใช้กล้องอีกครั้ง'); await settle(page);
+  assert.match(await text(page), /ยังไม่ได้รับอนุญาตให้ใช้กล้อง/, 'retry asks the browser again');
+
+  const png = await page.evaluate(url => QRCode.toDataURL(url, { width: 400, margin: 2 }), `${APP}?shop=A2&sig=${qrSig('A2')}`);
+  const file = path.join(__dirname, 'screenshots', 'qr-a2.png');
+  fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
+  const blank = path.join(__dirname, 'screenshots', 'no-qr.png');
+  fs.writeFileSync(blank, Buffer.from((await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 60 } }))));
+  await page.getByLabel('ถ่ายรูป QR แทน').setInputFiles(blank); await settle(page);
+  assert.match(await text(page), /ไม่พบ QR Code ในรูป/);
+  await page.getByLabel('ถ่ายรูป QR แทน').setInputFiles(file); await settle(page);
+  t = await text(page);
+  assert.match(t, /A2 นิ่ม/, 'a photo of the store QR opens its form');
+  assert.doesNotMatch(t, /ยังไม่ได้รับอนุญาตให้ใช้กล้อง/);
+  await ctx.close();
+});
+
 test('staff: QR link opens the form; a forged QR is refused', async () => {
   const ctx = await browser.newContext({ viewport: PHONE, locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
   let page = await openApp(PHONE, APP, ctx);
