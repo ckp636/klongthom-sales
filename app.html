@@ -330,6 +330,11 @@
                 <sc-if value="{{hasHistoryDateFilter}}" hint-placeholder-val="{{false}}">
                   <div onClick="{{clearHistoryDateFilter}}" style="font-size:12px; font-weight:700; color:#0E7C66; cursor:pointer; flex-shrink:0; padding:9px 8px;">ล้าง</div>
                 </sc-if>
+                <div style="flex:1;"></div>
+                <div style="display:flex; gap:4px; background:#FAF6EF; padding:3px; border-radius:100px; flex-shrink:0;">
+                  <div style="{{historyViewListStyle}}" onClick="{{setHistoryViewList}}">รายการ</div>
+                  <div style="{{historyViewDailyStyle}}" onClick="{{setHistoryViewDaily}}">รายวัน</div>
+                </div>
               </div>
               <div style="display:flex; align-items:center; justify-content:space-between; background:#fff; border:1px solid #EEE8DB; border-radius:12px; padding:10px 14px; margin-bottom:12px;">
                 <div style="font-size:13px; font-weight:700; color:#4E5854;">ยอดขายทั้งสิ้น <span style="font-size:12px; font-weight:600; color:#9AA39D; white-space:nowrap;">({{filteredHistoryDays}} วัน)</span></div>
@@ -338,6 +343,7 @@
             </div>
 
             <div style="flex:1; overflow-y:auto; padding:0 16px 16px; display:flex; flex-direction:column; gap:10px;">
+              <sc-if value="{{historyViewIsList}}" hint-placeholder-val="{{true}}">
               <sc-for list="{{filteredHistory}}" as="h" hint-placeholder-count="3">
                 <div onClick="{{h.select}}" style="background:#fff; border:1px solid #EEE8DB; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px; cursor:pointer;">
                   <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
@@ -350,6 +356,21 @@
                   </div>
                 </div>
               </sc-for>
+              </sc-if>
+              <sc-if value="{{historyViewIsDaily}}" hint-placeholder-val="{{false}}">
+              <sc-for list="{{dailyHistory}}" as="d" hint-placeholder-count="3">
+                <div style="background:#fff; border:1px solid #EEE8DB; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                    <div style="font-size:14px; color:#1E2A26; font-weight:700;">{{d.dateDisplay}}</div>
+                    <div style="font-size:16px; font-weight:800; color:#0E7C66; white-space:nowrap;">฿{{d.totalDisplay}}</div>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:6px; font-size:13px; color:#7A8580;">{{d.countLabel}} <span style="{{d.statusStyle}}">{{d.statusLabel}}</span></div>
+                    <div style="font-size:12.5px; color:#4E5854; white-space:nowrap;">{{d.subDisplay}}</div>
+                  </div>
+                </div>
+              </sc-for>
+              </sc-if>
               <sc-if value="{{emptyHistory}}"><div style="padding:20px; text-align:center;">ไม่มีรายการในช่วงวันที่เลือก</div></sc-if>
             </div>
           </div>
@@ -1052,6 +1073,7 @@ class Component extends DCLogic {
     selectedHistoryEmployee: '',
     historyDateFrom: this.bangkokDate().slice(0, 8) + '01',
     historyDateTo: this.bangkokDate(),
+    historyView: 'list',
     photoModalSub: null,
     showProfileMenu: false,
     evidencePhoto: null,
@@ -1630,6 +1652,7 @@ class Component extends DCLogic {
   clearHistoryDateFilter = () => { this.setState({ historyDateFrom: '', historyDateTo: '' }); this.loadData(); };
   clearAdminDateFilter = () => { this.setState({ adminDateFrom: '', adminDateTo: '' }); this.loadData(); };
   setAdminView = (v) => this.setState({ adminView: v });
+  setHistoryView = (v) => this.setState({ historyView: v });
 
   viewPhoto = async (sub, { fresh = false } = {}) => {
     const request = ++this._photoRequest;
@@ -2288,6 +2311,34 @@ class Component extends DCLogic {
         };
       });
 
+    const dayGroups = {};
+    for (const g of filteredHistory) {
+      if (!dayGroups[g.date]) dayGroups[g.date] = { date: g.date, cash: 0, transfer: 0, expense: 0, stores: [], records: [] };
+      const d = dayGroups[g.date];
+      d.cash += g.cash || 0;
+      d.transfer += g.transfer || 0;
+      d.expense += g.expense || 0;
+      if (!d.stores.includes(g.storeCode)) d.stores.push(g.storeCode);
+      d.records.push(...g._records);
+    }
+    const dailyHistory = Object.values(dayGroups)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map(d => {
+        const subParts = [`สด ฿${fmt(d.cash)}`, `โอน ฿${fmt(d.transfer)}`];
+        if (d.expense > 0) subParts.push(`หัก ฿${fmt(d.expense)}`);
+        const verified = d.records.every(r => r.status === 'verified');
+        return {
+          ...d,
+          dateDisplay: fmtDateDisp(d.date),
+          countLabel: `${d.records.length} รอบ · ${d.stores.join(', ')}`,
+          totalDisplay: fmt(d.cash + d.transfer - d.expense),
+          subDisplay: subParts.join(' / '),
+          statusLabel: verified ? 'ยืนยันแล้ว' : 'รอยืนยัน',
+          statusStyle: `font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:100px; ${verified
+            ? 'background:#E3F3EB; color:#178A5A;' : 'background:#FEF3C7; color:#92600A;'}`,
+        };
+      });
+
     const sh = s.selectedHistory || {};
     const photoSub = s.photoModalSub;
 
@@ -2446,7 +2497,13 @@ class Component extends DCLogic {
       filteredHistory, backFromHistory: this.backFromHistory,
       emptyHistory: !s.loading && !s.apiError && filteredHistory.length === 0,
       filteredHistoryTotal: fmt(filteredHistory.reduce((sum, h) => sum + (h.cash||0) + (h.transfer||0) - (h.expense||0), 0)),
-      filteredHistoryDays: new Set(filteredHistory.map(h => h.date)).size,
+      filteredHistoryDays: dailyHistory.length,
+      dailyHistory,
+      historyViewIsList: s.historyView !== 'daily', historyViewIsDaily: s.historyView === 'daily',
+      setHistoryViewList: () => this.setHistoryView('list'),
+      setHistoryViewDaily: () => this.setHistoryView('daily'),
+      historyViewListStyle: `padding:8px 12px; border-radius:100px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView !== 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView !== 'daily' ? '#fff' : '#4E5854'};`,
+      historyViewDailyStyle: `padding:8px 12px; border-radius:100px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView === 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView === 'daily' ? '#fff' : '#4E5854'};`,
 
       detailEmployee: sh.employee || '', hasDetailNotice: !!s.detailNotice, detailNotice: s.detailNotice,
       hasHistoryNotice: !!s.historyNotice, historyNotice: s.historyNotice,
