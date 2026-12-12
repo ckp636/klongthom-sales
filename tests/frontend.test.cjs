@@ -336,6 +336,51 @@ test('admin tables count report days, and the date filter shows how many days it
   assert.equal(c.renderVals().hasAdminRangeDays, false);
 });
 
+test('staff history total row counts report days: shifts and stores on one day count once', () => {
+  const { c } = setup();
+  form(c);
+  const at = (id, date, shift, storeCode = 'A1') => c.adaptTransaction({ ...txn, t1TID: id, t1Date: date, t1Shift: shift, storeCode });
+  Object.assign(c.state, {
+    selectedHistoryEmployee: '1', historyDateFrom: '', historyDateTo: '',
+    allHistory: [at(1, '2026-11-02', 'morning'), at(2, '2026-11-02', 'evening'), at(3, '2026-11-05', 'morning'), at(4, '2026-11-05', 'evening', 'B2'), at(5, '2026-11-09', 'morning')],
+  });
+  const cards = c.renderVals().filteredHistory;
+  assert.equal(cards.length, 5, 'one card per shift report');
+  assert.equal(JSON.stringify(cards.slice(0, 3).map(h => [h.date, h.period])), JSON.stringify([['2026-11-09', 'เช้า'], ['2026-11-05', 'ค่ำ'], ['2026-11-05', 'เช้า']]), 'newest day first, later shift first');
+  assert.equal(c.renderVals().filteredHistoryDays, 3);
+  Object.assign(c.state, { historyDateFrom: '2026-11-01', historyDateTo: '2026-11-05' });
+  assert.equal(c.renderVals().filteredHistoryDays, 2);
+  Object.assign(c.state, { historyDateFrom: '2026-12-01', historyDateTo: '2026-12-05' });
+  assert.equal(c.renderVals().filteredHistoryDays, 0);
+});
+
+test('staff history switches between report cards and a daily summary; report cards stay the default', () => {
+  const { c } = setup();
+  form(c);
+  const at = (id, date, shift, storeCode, cash, status = 'submitted') =>
+    c.adaptTransaction({ ...txn, t1TID: id, t1Date: date, t1Shift: shift, storeCode, t1Cash: cash, t1Transfer: '0', t1Expense: '0', t1Status: status });
+  Object.assign(c.state, {
+    selectedHistoryEmployee: '1', historyDateFrom: '', historyDateTo: '',
+    allHistory: [at(1, '2026-11-02', 'morning', 'A1', '100', 'verified'), at(2, '2026-11-02', 'evening', 'B2', '50', 'verified'), at(3, '2026-11-05', 'morning', 'A1', '30')],
+  });
+  let v = c.renderVals();
+  assert.equal(v.historyViewIsList, true);
+  assert.equal(v.historyViewIsDaily, false);
+  assert.equal(v.filteredHistory.length, 3);
+  v.setHistoryViewDaily();
+  v = c.renderVals();
+  assert.equal(v.historyViewIsDaily, true);
+  assert.equal(v.dailyHistory.length, 2);
+  assert.equal(v.dailyHistory[0].date, '2026-11-05', 'newest day first');
+  assert.equal(v.dailyHistory[1].totalDisplay, c.fmt(150));
+  assert.equal(v.dailyHistory[1].countLabel, '2 รอบ · A1, B2');
+  assert.equal(v.dailyHistory[1].statusLabel, 'ยืนยันแล้ว');
+  assert.equal(v.dailyHistory[0].statusLabel, 'รอยืนยัน');
+  assert.equal(v.filteredHistoryTotal, c.fmt(180), 'the total row is the same in both views');
+  v.setHistoryViewList();
+  assert.equal(c.renderVals().historyViewIsList, true);
+});
+
 test('user management: latest login first, role shown, only a real LINE ID counts as connected', () => {
   const { c } = setup();
   form(c);
