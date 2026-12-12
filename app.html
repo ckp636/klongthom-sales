@@ -2278,7 +2278,7 @@ class Component extends DCLogic {
 
     const groups = {};
     for (const h of rawFiltered) {
-      const key = `${h.pid}|${h.date}|${h.storeCode}`;
+      const key = `${h.pid}|${h.date}|${h.storeCode}|${h.id}`;  // one card per shift report
       if (!groups[key]) groups[key] = { ...h, cash: 0, transfer: 0, expense: 0, periods: [], _first: h, _records: [] };
       groups[key].cash += h.cash || 0;
       groups[key].transfer += h.transfer || 0;
@@ -2287,8 +2287,9 @@ class Component extends DCLogic {
       groups[key]._records.push(h);
     }
 
+    const periodRank = { 'เช้า': 1, 'เย็น': 2, 'ค่ำ': 3 };
     const filteredHistory = Object.values(groups)
-      .sort((a, b) => b.date.localeCompare(a.date))
+      .sort((a, b) => b.date.localeCompare(a.date) || (periodRank[b.period] || 0) - (periodRank[a.period] || 0))
       .map(g => {
         const periodLabel = g.periods.join(', ');
         const merged = { ...g, period: g.periods.join(', ') };
@@ -2330,7 +2331,7 @@ class Component extends DCLogic {
         return {
           ...d,
           dateDisplay: fmtDateDisp(d.date),
-          countLabel: `${d.records.length} รอบ · ${d.stores.join(', ')}`,
+          countLabel: `${d.records.length} รอบ · ${[...d.stores].sort().join(', ')}`,
           totalDisplay: fmt(d.cash + d.transfer - d.expense),
           subDisplay: subParts.join(' / '),
           statusLabel: verified ? 'ยืนยันแล้ว' : 'รอยืนยัน',

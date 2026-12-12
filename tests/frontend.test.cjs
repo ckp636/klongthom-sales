@@ -343,7 +343,9 @@ test('staff history total row counts report days: shifts and stores on one day c
     selectedHistoryEmployee: '1', historyDateFrom: '', historyDateTo: '',
     allHistory: [at(1, '2026-11-02', 'morning'), at(2, '2026-11-02', 'evening'), at(3, '2026-11-05', 'morning'), at(4, '2026-11-05', 'evening', 'B2'), at(5, '2026-11-09', 'morning')],
   });
-  assert.equal(c.renderVals().filteredHistory.length, 4, 'two stores on one day are two cards');
+  const cards = c.renderVals().filteredHistory;
+  assert.equal(cards.length, 5, 'one card per shift report');
+  assert.equal(JSON.stringify(cards.slice(0, 3).map(h => [h.date, h.period])), JSON.stringify([['2026-11-09', 'เช้า'], ['2026-11-05', 'ค่ำ'], ['2026-11-05', 'เช้า']]), 'newest day first, later shift first');
   assert.equal(c.renderVals().filteredHistoryDays, 3);
   Object.assign(c.state, { historyDateFrom: '2026-11-01', historyDateTo: '2026-11-05' });
   assert.equal(c.renderVals().filteredHistoryDays, 2);
