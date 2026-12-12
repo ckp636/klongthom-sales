@@ -335,6 +335,22 @@ test('admin tables count report days, and the date filter shows how many days it
   assert.equal(c.renderVals().hasAdminRangeDays, false);
 });
 
+test('staff history total row counts report days: shifts and stores on one day count once', () => {
+  const { c } = setup();
+  form(c);
+  const at = (id, date, shift, storeCode = 'A1') => c.adaptTransaction({ ...txn, t1TID: id, t1Date: date, t1Shift: shift, storeCode });
+  Object.assign(c.state, {
+    selectedHistoryEmployee: '1', historyDateFrom: '', historyDateTo: '',
+    allHistory: [at(1, '2026-11-02', 'morning'), at(2, '2026-11-02', 'evening'), at(3, '2026-11-05', 'morning'), at(4, '2026-11-05', 'evening', 'B2'), at(5, '2026-11-09', 'morning')],
+  });
+  assert.equal(c.renderVals().filteredHistory.length, 4, 'two stores on one day are two cards');
+  assert.equal(c.renderVals().filteredHistoryDays, 3);
+  Object.assign(c.state, { historyDateFrom: '2026-11-01', historyDateTo: '2026-11-05' });
+  assert.equal(c.renderVals().filteredHistoryDays, 2);
+  Object.assign(c.state, { historyDateFrom: '2026-12-01', historyDateTo: '2026-12-05' });
+  assert.equal(c.renderVals().filteredHistoryDays, 0);
+});
+
 test('user management: latest login first, role shown, only a real LINE ID counts as connected', () => {
   const { c } = setup();
   form(c);

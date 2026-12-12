@@ -332,7 +332,7 @@
                 </sc-if>
               </div>
               <div style="display:flex; align-items:center; justify-content:space-between; background:#fff; border:1px solid #EEE8DB; border-radius:12px; padding:10px 14px; margin-bottom:12px;">
-                <div style="font-size:13px; font-weight:700; color:#4E5854;">ยอดขายทั้งสิ้นในช่วงนี้</div>
+                <div style="font-size:13px; font-weight:700; color:#4E5854;">ยอดขายทั้งสิ้น <span style="font-size:12px; font-weight:600; color:#9AA39D; white-space:nowrap;">({{filteredHistoryDays}} วัน)</span></div>
                 <div style="font-size:16px; font-weight:800; color:#0E7C66; white-space:nowrap;">฿{{filteredHistoryTotal}}</div>
               </div>
             </div>
@@ -2446,6 +2446,7 @@ class Component extends DCLogic {
       filteredHistory, backFromHistory: this.backFromHistory,
       emptyHistory: !s.loading && !s.apiError && filteredHistory.length === 0,
       filteredHistoryTotal: fmt(filteredHistory.reduce((sum, h) => sum + (h.cash||0) + (h.transfer||0) - (h.expense||0), 0)),
+      filteredHistoryDays: new Set(filteredHistory.map(h => h.date)).size,
 
       detailEmployee: sh.employee || '', hasDetailNotice: !!s.detailNotice, detailNotice: s.detailNotice,
       hasHistoryNotice: !!s.historyNotice, historyNotice: s.historyNotice,
