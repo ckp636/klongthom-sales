@@ -12,7 +12,7 @@ const txn = { t1TID: 42, t1Pid: 1, t1Date: '2026-11-10', t1Shift: 'afternoon',
   storeCode: 'A1', storeName: 'Store', employeeName: 'Test Staff', t1Status: 'submitted', fileCount: 0 };
 const response = (data, status = 200) => new Response(status === 204 ? null : JSON.stringify(data), { status });
 
-function setup(fetcher = async () => { throw Error('offline'); }, hostname = 'localhost') {
+function setup(fetcher = async () => { throw Error('offline'); }, hostname = 'localhost', extra = {}) {
   const calls = [];
   const location = { hostname, search: '', origin: `http://${hostname}:8080`, href: `http://${hostname}:8080/app.html` };
   const context = {
@@ -20,6 +20,7 @@ function setup(fetcher = async () => { throw Error('offline'); }, hostname = 'lo
     location, window: { location }, URL, URLSearchParams, Intl, Date, FormData, Blob, setTimeout, clearTimeout,
     console: { error() {} },
     fetch: async (...args) => { calls.push(args); return fetcher(...args); },
+    ...extra,
   };
   vm.createContext(context);
   vm.runInContext(source + '\nglobalThis.component = new Component();', context);
@@ -394,4 +395,138 @@ test('personnel management includes staff with no reports; names are not IDs', (
   assert.equal(values.userManageRows.length, 2);
   assert.equal(values.filteredHistory.length, 1);
   assert.equal(values.employeeChartBars.length, 2);
+});
+
+function memoryStorage() {
+  const items = new Map();
+  return {
+    getItem: key => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: key => items.delete(key),
+  };
+}
+class TestFileReader {
+  readAsDataURL(blob) {
+    blob.arrayBuffer().then(buffer => {
+      this.result = `data:${blob.type};base64,${Buffer.from(buffer).toString('base64')}`;
+      this.onload();
+    });
+  }
+}
+const browserBits = () => ({ sessionStorage: memoryStorage(), localStorage: memoryStorage(),
+  FileReader: TestFileReader, atob, Uint8Array, AbortController });
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+const login = (pid = 1) => ({ personnel: { ...person, p7PID: pid }, manualStorePick: false, lastStore: null, lastStoreNoQr: false });
+
+test('a submit whose reply was lost can be sent again: the server hands back the saved report and the photo follows', async () => {
+  let posts = 0, uploads = 0;
+  const { c } = setup(async (url, options) => {
+    if (url.endsWith('/files')) { uploads++; return response({ f1FID: 1 }, 201); }
+    if (options.method === 'POST') { posts++; if (posts === 1) throw Error('network lost'); return response(txn, 200); }
+    return response(url.endsWith('/transactions/') ? [txn] : []);
+  }, 'localhost', browserBits());
+  form(c);
+  c._photoBlob = new Blob(['photo'], { type: 'image/jpeg' });
+  await c.submitForm();
+  assert.match(c.state.apiError, /ยังไม่แน่ใจว่าบันทึกแล้วหรือไม่/);
+  assert.equal(c.state.cash, '100.25');  // nothing typed is lost
+  assert.ok(c._photoBlob);
+  assert.equal(c.state.submitting, false);
+  await c.submitForm();
+  assert.equal(posts, 2);
+  assert.equal(uploads, 1);
+  assert.equal(c.state.justSubmitted, true);
+});
+
+test('a request with no reply is stopped after the time limit, and a write says it may have saved', async () => {
+  const hang = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(Object.assign(Error('aborted'), { name: 'AbortError' })));
+  });
+  const { c } = setup(hang, 'localhost', browserBits());
+  c.API_TIMEOUT_MS = 20;
+  await assert.rejects(c.api('/transactions/'), error => /ตอบช้าเกินไป/.test(error.message) && !error.uncertain);
+  form(c);
+  await c.submitForm();
+  assert.match(c.state.apiError, /ตอบช้าเกินไป ยังไม่แน่ใจว่าบันทึกแล้วหรือไม่/);
+  assert.equal(c.state.submitting, false);
+  assert.equal(c.state.cash, '100.25');
+});
+
+test('an expired session keeps what was typed and gives it back to the same person only', async () => {
+  const bits = browserBits();
+  const fetcher = async (url, options) => options.method === 'POST'
+    ? response({ detail: 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่' }, 401) : response([]);
+  const { c } = setup(fetcher, 'localhost', bits);
+  form(c);
+  Object.assign(c.state, { note: 'ปิดร้านช้า', period: 'ค่ำ', storeName: 'Store' });
+  await c.submitForm();
+  assert.equal(c.state.personnelId, null);
+  assert.equal(c.state.cash, '');
+  const other = setup(fetcher, 'localhost', bits).c;  // same tab, someone else signs in
+  await other.applyLogin(login(2));
+  assert.equal(other.state.cash, '');
+  assert.equal(other.state.draftNotice, '');
+  const again = setup(fetcher, 'localhost', bits).c;
+  again.state.personnelId = null;
+  form(c);  // put the draft back, then expire again
+  Object.assign(c.state, { note: 'ปิดร้านช้า', period: 'ค่ำ' });
+  await c.submitForm();
+  await again.applyLogin(login(1));
+  assert.equal(again.state.cash, '100.25');
+  assert.equal(again.state.note, 'ปิดร้านช้า');
+  assert.equal(again.state.period, 'ค่ำ');
+  assert.equal(again.state.storeCode, 'A1');
+  assert.equal(again.state.screen, 'form');
+  assert.match(again.state.draftNotice, /ดึงข้อมูลที่กรอกไว้/);
+  assert.equal(bits.sessionStorage.getItem('kt.draft'), null);  // handed back once
+});
+
+test('a photo still owed to a saved report survives an expired session and sends without resubmitting', async () => {
+  const bits = browserBits();
+  let expired = true, uploads = 0;
+  const fetcher = async (url, options) => {
+    if (url.endsWith('/files')) {
+      if (expired) return response({ detail: 'หมดเวลาเข้าสู่ระบบ' }, 401);
+      uploads++; return response({ f1FID: 1 }, 201);
+    }
+    if (options.method === 'POST') return response(txn, 201);
+    return response(url.endsWith('/transactions/') ? [txn] : []);
+  };
+  const { c, calls } = setup(fetcher, 'localhost', bits);
+  form(c);
+  c._photoBlob = new Blob(['photo-bytes'], { type: 'image/jpeg' });
+  await c.submitForm();
+  assert.equal(c.state.personnelId, null);
+  await settle();  // the photo is copied into the tab's storage in the background
+  expired = false;
+  const back = setup(fetcher, 'localhost', bits).c;
+  await back.applyLogin(login(1));
+  assert.equal(back.state.pendingPhotoTid, 42);
+  assert.equal(await back._photoBlob.text(), 'photo-bytes');
+  await back.submitForm();  // "ส่งรูปอีกครั้ง"
+  assert.equal(uploads, 1);
+  assert.equal(back.state.pendingPhotoTid, null);
+  assert.equal(back.state.justSubmitted, true);
+  assert.equal(calls.filter(([url, o]) => url.endsWith('/transactions/') && o.method === 'POST').length, 1);
+  assert.equal(bits.localStorage.getItem('kt.pendingPhoto'), null);
+});
+
+test('a photo still owed after the app was closed is named at the next login on this device', async () => {
+  const bits = browserBits();
+  bits.localStorage.setItem('kt.pendingPhoto', JSON.stringify({ pid: 1, tid: 42, at: Date.now() }));
+  const { c } = setup(async () => response([]), 'localhost', bits);
+  await c.applyLogin(login(1));
+  assert.match(c.state.draftNotice, /รายการ #42 บันทึกยอดแล้วแต่ยังไม่ได้แนบรูป/);
+  assert.equal(c.state.pendingPhotoTid, null);  // no photo to send: never block new reports
+});
+
+test('choosing to log out drops any kept draft', async () => {
+  const bits = browserBits();
+  const { c } = setup(async () => response(null, 204), 'localhost', bits);
+  form(c);
+  c.resetSession('expired', { keepDraft: true });
+  assert.ok(bits.sessionStorage.getItem('kt.draft'));
+  form(c);
+  await c.doLogout();
+  assert.equal(bits.sessionStorage.getItem('kt.draft'), null);
 });

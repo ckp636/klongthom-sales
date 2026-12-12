@@ -28,6 +28,7 @@ def _create_conn():
                 tds_version=settings.DB_TDS_VERSION,
                 charset="UTF-8",
                 login_timeout=30,
+                timeout=settings.DB_QUERY_TIMEOUT,
             )
         except pymssql.OperationalError as e:
             if _RESUME_ERROR not in str(e) or attempt == _RESUME_RETRIES:

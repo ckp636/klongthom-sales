@@ -53,6 +53,12 @@
       {{slowLoadingLabel}}
     </div>
   </sc-if>
+  <sc-if value="{{hasDraftNotice}}" hint-placeholder-val="{{false}}">
+    <div role="status" style="padding:12px 14px; background:#FEF3C7; color:#5B4410; font-size:14px; font-weight:600; line-height:1.45; display:flex; align-items:center; gap:10px;">
+      <div style="flex:1;">{{draftNotice}}</div>
+      <div onClick="{{dismissDraftNotice}}" title="ปิด" style="flex-shrink:0; min-width:40px; min-height:40px; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; cursor:pointer; margin:-8px -8px -8px 0;">✕</div>
+    </div>
+  </sc-if>
   <sc-if value="{{pendingPhoto}}">
     <div role="status" style="padding:14px; background:#FEF3C7;">ยอดถูกบันทึกแล้ว กรุณาส่งรูปอีกครั้ง (ไม่ส่งยอดซ้ำ)
       <button onClick="{{retryPhoto}}">ส่งรูปอีกครั้ง</button>
@@ -1069,6 +1075,7 @@ class Component extends DCLogic {
     submitting: false,
     photoPreparing: false,
     pendingPhotoTid: null,
+    draftNotice: '',
     photoFiles: [],
     photoLoading: false,
     allHistory: [],
@@ -1126,21 +1133,38 @@ class Component extends DCLogic {
   _photoBlob = null;
   _previewUrl = '';
 
-  api = async (path, options = {}) => {
+  // Longest wait for one API call. Azure SQL resuming from a pause can take about a minute,
+  // so stay above that; past it a weak mobile connection is the likelier cause.
+  API_TIMEOUT_MS = 75000;
+
+  api = async (path, { timeoutMs = this.API_TIMEOUT_MS, ...options } = {}) => {
     const request = { ...options, credentials: 'include', headers: { Accept: 'application/json', ...options.headers } };
     if (request.body && !(request.body instanceof FormData)) {
       request.headers['Content-Type'] = 'application/json';
       request.body = JSON.stringify(request.body);
     }
-    const response = await fetch(this.API_BASE + '/api' + path, request).catch(() => {
-      throw new Error('เชื่อมต่อ server ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
-    });
-    if (response.status === 204) return null;
-    const data = await response.json().catch(() => {
-      throw Object.assign(new Error(`server ไม่ตอบสนอง (${response.status}) กรุณาลองใหม่อีกครั้ง`), { status: response.status });
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) request.signal = controller.signal;
+    let timedOut = false;
+    const timer = controller && setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    // A write whose reply never arrived may still have been saved: say so, so nobody assumes it failed.
+    const write = !['GET', 'HEAD'].includes((request.method || 'GET').toUpperCase());
+    const lost = () => Object.assign(new Error(timedOut
+      ? (write ? 'server ตอบช้าเกินไป ยังไม่แน่ใจว่าบันทึกแล้วหรือไม่ กดส่งอีกครั้งได้เลย ระบบจะไม่บันทึกซ้ำ'
+               : 'server ตอบช้าเกินไป ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่')
+      : (write ? 'เชื่อมต่อ server ไม่ได้ ยังไม่แน่ใจว่าบันทึกแล้วหรือไม่ กดส่งอีกครั้งได้เลย ระบบจะไม่บันทึกซ้ำ'
+               : 'เชื่อมต่อ server ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่')), { uncertain: write, timedOut });
+    let response, data;
+    try {
+      response = await fetch(this.API_BASE + '/api' + path, request).catch(() => { throw lost(); });
+      if (response.status === 204) return null;
+      data = await response.json().catch(() => {
+        if (timedOut) throw lost();
+        throw Object.assign(new Error(`server ไม่ตอบสนอง (${response.status}) กรุณาลองใหม่อีกครั้ง`), { status: response.status });
+      });
+    } finally { if (timer) clearTimeout(timer); }
     if (!response.ok) {
-      if (response.status === 401 && this.state.personnelId) this.resetSession('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
+      if (response.status === 401 && this.state.personnelId) this.resetSession('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่', { keepDraft: true });
       const message = typeof data.detail === 'string' ? data.detail
         : Array.isArray(data.detail) ? data.detail.map(e => e.msg).join('; ') : `Server error (${response.status})`;
       const error = new Error(message);
@@ -1212,6 +1236,7 @@ class Component extends DCLogic {
   };
 
   applyLogin = async ({ personnel, manualStorePick, lastStore, lastStoreNoQr }) => {
+    const notice = this.restoreDraft(personnel.p7PID);
     // No QR this time: start at the store of their latest report (else home store) when it can be
     // submitted to: reported there within 7 days (any device), its QR was scanned on this device,
     // or manual store pick is on. Otherwise ask for a scan.
@@ -1227,9 +1252,107 @@ class Component extends DCLogic {
       ...store,
       screen: (store.storeCode || this.state.storeCode) ? 'form' : 'scan', apiError: '',
       manualPickAllowed: !!manualStorePick, booting: false,  // the form opens while its data loads
+      draftNotice: notice,
     });
     await this.loadData();
   };
+
+  // A session that expires mid-shift must not cost the staff member what they typed, or the photo
+  // still owed to a saved report. Kept in this tab only (sessionStorage survives LINE's login
+  // redirect), handed back to the same person only, and dropped after DRAFT_MAX_AGE_MS.
+  DRAFT_KEY = 'kt.draft';
+  PENDING_PHOTO_KEY = 'kt.pendingPhoto';
+  DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+  _draftGen = 0;
+
+  saveDraft() {
+    const s = this.state;
+    const typed = !!(s.cash || s.transfer || s.expense || s.note);
+    if (!s.personnelId || (!typed && !s.pendingPhotoTid && !this._photoBlob)) return;
+    const gen = ++this._draftGen;
+    const draft = { pid: s.personnelId, at: Date.now(), storeCode: s.storeCode, storeName: s.storeName,
+      qrShop: s.qrShop, qrSig: s.qrSig, storeFromHistory: s.storeFromHistory, date: s.date, period: s.period,
+      cash: s.cash, transfer: s.transfer, expense: s.expense, note: s.note, pendingPhotoTid: s.pendingPhotoTid };
+    const write = (photo) => {
+      if (gen !== this._draftGen) return;  // logged out or restored meanwhile
+      try { sessionStorage.setItem(this.DRAFT_KEY, JSON.stringify({ ...draft, photo })); } catch {
+        try { sessionStorage.setItem(this.DRAFT_KEY, JSON.stringify(draft)); } catch { /* no storage */ }
+      }
+    };
+    write(null);
+    const blob = this._photoBlob;
+    if (blob && typeof FileReader !== 'undefined') {
+      const reader = new FileReader();
+      reader.onload = () => write(reader.result);
+      reader.readAsDataURL(blob);
+    }
+  }
+
+  clearDraft() {
+    this._draftGen++;
+    try { sessionStorage.removeItem(this.DRAFT_KEY); } catch { /* no storage */ }
+  }
+
+  dataUrlBlob(url) {
+    const [head, b64] = String(url).split(',');
+    const type = (head.match(/^data:([^;,]+)/) || [])[1] || 'image/jpeg';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+
+  // The report saved but its photo was not: remembered on this device (localStorage) in case the
+  // app is closed before the photo goes, so the next login says which report still needs one.
+  rememberPendingPhoto(pid, tid) {
+    try {
+      if (tid) localStorage.setItem(this.PENDING_PHOTO_KEY, JSON.stringify({ pid, tid, at: Date.now() }));
+      else localStorage.removeItem(this.PENDING_PHOTO_KEY);
+    } catch { /* no storage */ }
+  }
+
+  takePendingPhoto(pid) {
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem(this.PENDING_PHOTO_KEY) || 'null'); } catch { /* none */ }
+    if (!pending || pending.pid !== pid) return null;
+    this.rememberPendingPhoto(pid, null);
+    return pending.tid || null;
+  }
+
+  // Returns the notice to show, or ''.
+  restoreDraft(pid) {
+    let draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem(this.DRAFT_KEY) || 'null'); } catch { /* none */ }
+    this.clearDraft();
+    const owed = this.takePendingPhoto(pid);
+    if (!draft || draft.pid !== pid || !(Date.now() - draft.at < this.DRAFT_MAX_AGE_MS)) {
+      return owed ? `รายการ #${owed} บันทึกยอดแล้วแต่ยังไม่ได้แนบรูป แนบรูปได้จากหน้าประวัติ` : '';
+    }
+    let photoBack = false;
+    if (draft.photo) {
+      try {
+        this.clearPhoto();
+        this._photoBlob = this.dataUrlBlob(draft.photo);
+        this._previewUrl = URL.createObjectURL(this._photoBlob);
+        photoBack = true;
+      } catch { this.clearPhoto(); }
+    }
+    const pendingTid = draft.pendingPhotoTid || owed;
+    this.setState({
+      ...(draft.storeCode && { storeCode: draft.storeCode, storeName: draft.storeName || '', qrShop: draft.qrShop || draft.storeCode,
+        qrSig: draft.qrSig || '', storeFromHistory: !!draft.storeFromHistory }),
+      ...(draft.date && { date: draft.date }), ...(draft.period && { period: draft.period }),
+      cash: draft.cash || '', transfer: draft.transfer || '', expense: draft.expense || '', note: draft.note || '',
+      ...(photoBack && { evidencePhoto: this._previewUrl }),
+      ...(pendingTid && photoBack && { pendingPhotoTid: pendingTid }),
+    });
+    if (pendingTid && photoBack) this.rememberPendingPhoto(pid, pendingTid);
+    if (pendingTid && !photoBack) return `รายการ #${pendingTid} บันทึกยอดแล้วแต่ยังไม่ได้แนบรูป แนบรูปได้จากหน้าประวัติ`;
+    if (pendingTid) return 'ดึงรูปที่ค้างส่งกลับมาแล้ว กด "ส่งรูปอีกครั้ง" ได้เลย ยอดจะไม่ถูกส่งซ้ำ';
+    return 'ดึงข้อมูลที่กรอกไว้ก่อนหมดเวลาเข้าสู่ระบบกลับมาแล้ว ตรวจสอบแล้วกดส่งยอดขาย';
+  }
+
+  dismissDraftNotice = () => this.setState({ draftNotice: '' });
 
   // One automatic LINE re-login per tab when LINE rejects a stale ID token (see doLogin).
   lineRetried() { try { return sessionStorage.getItem('kt.lineRetry') === '1'; } catch { return true; } }
@@ -1518,7 +1641,9 @@ class Component extends DCLogic {
     liff.login({ redirectUri: location.origin + this.APP_PATH + location.search });
   }
 
-  resetSession = (message = '') => {
+  resetSession = (message = '', { keepDraft = false } = {}) => {
+    if (keepDraft) this.saveDraft();
+    else this.clearDraft();
     this._appliedRequest = ++this._dataRequest;  // drops every load still in flight
     this._photoRequest++;
     this.clearPhoto();
@@ -1528,7 +1653,7 @@ class Component extends DCLogic {
       personnelId: null, lineUserId: '', lineProfilePic: '', qrShop: '', qrSig: '',
       storeCode: '', storeName: '', storeFromHistory: false, cash: '', transfer: '', expense: '', note: '', mode: 'staff',
       allHistory: [], submissionsToday: [], stores: [], personnel: [], storeStatus: {}, userStatus: {},
-      pendingPhotoTid: null, lastSubmission: null, selectedHistory: null, photoModalSub: null, photoFiles: [],
+      pendingPhotoTid: null, draftNotice: '', lastSubmission: null, selectedHistory: null, photoModalSub: null, photoFiles: [],
       showProfileMenu: false, qrStoreCode: null, qrDataUrl: '', storeEditCode: null, userManageEditName: null,
       empDetailOpen: null, storeDetailOpen: null, loading: false, submitting: false,
       apiError: message,
@@ -1592,6 +1717,7 @@ class Component extends DCLogic {
       this.setState({ lastSubmission: record });
       if (this._photoBlob) {
         this.setState({ pendingPhotoTid: txn.t1TID });
+        this.rememberPendingPhoto(personnelId, txn.t1TID);
         try { await this.uploadPhoto(txn.t1TID); }
         catch (error) {
           this.showError(new Error(`บันทึกยอดแล้ว (#${txn.t1TID}) แต่ส่งรูปไม่สำเร็จ: ${error.message} — กดส่งรูปอีกครั้งโดยไม่ส่งยอดซ้ำ`));
@@ -1605,8 +1731,9 @@ class Component extends DCLogic {
 
   finishSubmission = async () => {
     this.clearPhoto();
+    this.rememberPendingPhoto(this.state.personnelId, null);
     this.setState(s => ({
-      pendingPhotoTid: null, justSubmitted: true, selectedHistoryEmployee: String(s.personnelId),
+      pendingPhotoTid: null, draftNotice: '', justSubmitted: true, selectedHistoryEmployee: String(s.personnelId),
       screen: 'history', screenStack: [...s.screenStack, s.screen],
       cash: '', transfer: '', expense: '', note: '', apiError: '',
     }));
@@ -1644,7 +1771,7 @@ class Component extends DCLogic {
         if (request !== this._photoRequest) break;
         if (!file.available) { photos.push(file); continue; }
         const response = await fetch(this.API_BASE + file.contentUrl, { credentials: 'include' });
-        if (response.status === 401) this.resetSession('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
+        if (response.status === 401) this.resetSession('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่', { keepDraft: true });
         if (!response.ok) throw new Error(`โหลดรูปไม่สำเร็จ (${response.status}) กรุณาโหลดรายการใหม่`);
         const blob = await response.blob();
         if (request !== this._photoRequest) break;
@@ -1730,7 +1857,14 @@ class Component extends DCLogic {
     try {
       await this.uploadPhoto(this.state.pendingPhotoTid);
       await this.finishSubmission();
-    } catch (error) { this.showError(error); }
+    } catch (error) {
+      // the report is gone or voided: nothing left to attach to, so stop asking for its photo
+      if (error.status === 404 || error.status === 409) {
+        this.rememberPendingPhoto(this.state.personnelId, null);
+        this.setState({ pendingPhotoTid: null });
+      }
+      this.showError(error);
+    }
     finally { this._submitBusy = false; this.setState({ submitting: false }); }
   };
 
@@ -2353,6 +2487,7 @@ class Component extends DCLogic {
       retryData: () => this.state.personnelId ? this.loadData() : this.bootstrap(),
       dismissError: this.dismissError, apiErrorRetry: !!s.apiErrorRetry,
       pendingPhoto: !!s.pendingPhotoTid, retryPhoto: this.retryPhoto,
+      draftNotice: s.draftNotice, hasDraftNotice: !!s.draftNotice, dismissDraftNotice: this.dismissDraftNotice,
       submitLabel: s.submitting ? 'กำลังบันทึก...' : s.photoPreparing ? 'กำลังย่อรูป...' : s.pendingPhotoTid ? 'ส่งรูปอีกครั้ง' : 'ส่งยอดขาย',
       attachLabel: s.submitting ? 'กำลังส่งรูป...' : s.photoPreparing ? 'กำลังย่อรูป...' : 'แนบรูปกับรายการนี้',
       attachToViewed: this.attachToViewed,
