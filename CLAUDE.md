@@ -142,7 +142,7 @@ mod9$_Logging — no FKs; l9Pid, l9Sid, l9RefTable + l9RefID are soft references
 - `POST /auth/login` {id_token, storeCode?, qrSig?} — an unknown LINE user with a valid store QR is created as staff (`registered: true`) · `GET /auth/me` · `POST /auth/logout` · `POST /auth/login-dev` {role | p7PID} (local DEV only)
 - `GET /transactions` (sid, pid, date_from, date_to, status, include_void) → history / admin tables
 - `GET /transactions/summary?group_by=store|employee|date` → admin totals
-- `POST /transactions` {storeCode, qrSig, t1Date, t1Shift, t1Cash, t1Transfer, t1Expense, t1Note} → authenticated actor comes from session
+- `POST /transactions` {storeCode, qrSig, t1Date, t1Shift, t1Cash, t1Transfer, t1Expense, t1Note} → authenticated actor comes from session. 201 new; 200 with the saved report when the same person repeats the same slot with identical amounts and note (a retry after a lost reply, audited as `create_retry`); 409 when they differ
 - `PATCH /transactions/{id}` (note only) · `POST /transactions/{id}/void` · `POST /transactions/{id}/verify`
 - `GET /transactions/{id}/files` → metadata · `POST` multipart `file` → SQL photo bytes · `GET /transactions/{id}/files/{fid}/content` → authorized image
 - `GET|POST|PATCH /stores` · `GET /stores/{id}/qr` · `POST /stores/{id}/qr/rotate`

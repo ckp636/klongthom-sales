@@ -84,6 +84,14 @@ def get_by_id(db: Session, tid: int) -> Transaction | None:
     return db.execute(select(Transaction).where(Transaction.t1TID == tid).options(*_LOAD)).scalar_one_or_none()
 
 
+def live_slot(db: Session, sid: int, day: date, shift: str, pid: int) -> Transaction | None:
+    """The person's live (not void) report for this store · date · shift, if any (uq_t1Slot)."""
+    return db.execute(select(Transaction).where(
+        Transaction.t1Sid == sid, Transaction.t1Date == day, Transaction.t1Shift == shift,
+        Transaction.t1Pid == pid, Transaction.t1Status != "void",
+    ).options(*_LOAD)).scalars().first()
+
+
 def _next_tno(db: Session, store_code: str, day: date, shift: str) -> str:
     base = f"{store_code}-{day:%Y%m%d}-{_SHIFT_LETTER[shift]}"
     number = db.scalar(select(_REPORT_NUMBER.next_value()))

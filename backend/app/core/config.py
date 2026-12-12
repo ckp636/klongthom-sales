@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     DB_NAME: str
     # Azure SQL requires TDS 7.4 (encrypted login). 7.0 cannot connect.
     DB_TDS_VERSION: str = "7.4"
+    # Seconds one query may run before pymssql gives up (0 = wait forever). Keeps a blocked
+    # query from holding a staff member's request until the function itself times out.
+    DB_QUERY_TIMEOUT: int = Field(25, ge=0, le=280)
 
     API_PREFIX: str = "/api"
     CORS_ORIGINS: list[str] = ["http://localhost:8080", "http://127.0.0.1:8080"]

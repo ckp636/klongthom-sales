@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -25,6 +25,12 @@ _REF = "mod1$_Transaction"
 def _amounts(t: Transaction) -> dict:
     return {"t1TNo": t.t1TNo, "t1Cash": t.t1Cash, "t1Transfer": t.t1Transfer,
             "t1Expense": t.t1Expense, "t1Total": t.t1Total, "t1Status": t.t1Status}
+
+
+def _same_report(txn: Transaction, data: TransactionCreate) -> bool:
+    """True when a submit repeats the saved report exactly (same amounts and note)."""
+    return (txn.t1Cash == data.t1Cash and txn.t1Transfer == data.t1Transfer
+            and txn.t1Expense == data.t1Expense and (txn.t1Note or None) == (data.t1Note or None))
 
 
 def _get_or_404(db: Session, tid: int, person: Personnel) -> Transaction:
@@ -73,7 +79,8 @@ def get_transaction(tid: int, db: Database, person: CurrentPerson):
 
 
 @router.post("/", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
-def create_transaction(data: TransactionCreate, request: Request, db: Database, person: CurrentPerson):
+def create_transaction(data: TransactionCreate, request: Request, response: Response, db: Database,
+                       person: CurrentPerson):
     store = store_repo.get_by_code(db, data.storeCode)
     if not store or not store.s7Status:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ไม่พบร้านค้า หรือร้านถูกปิดใช้งาน")
@@ -91,6 +98,18 @@ def create_transaction(data: TransactionCreate, request: Request, db: Database, 
     try:
         txn = transaction_repo.create(db, store, data, person.p7PID)
     except transaction_repo.DuplicateSlot:
+        existing = transaction_repo.live_slot(db, store.s7Sid, data.t1Date, data.t1Shift, person.p7PID)
+        if existing is not None and _same_report(existing, data):
+            # A retry after the first reply was lost (network drop, timeout): hand back the saved
+            # report so the app can carry on (e.g. attach the photo) instead of a dead-end 409.
+            log_service.write(db, LogCreate(
+                l9Type="audit", l9Module="transaction", l9Action="create_retry",
+                l9Page="/form", l9Component="btn_submit",
+                l9Sid=existing.t1Sid, l9Pid=person.p7PID, l9RefTable=_REF, l9RefID=existing.t1TID,
+                l9NewVal={**_amounts(existing), "storeVia": via},
+            ), request)
+            response.status_code = status.HTTP_200_OK
+            return existing
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "ส่งยอดรอบนี้ของร้านนี้ไปแล้ว — ถ้าต้องการแก้ไข ให้แอดมินยกเลิกรายการเดิมก่อน",

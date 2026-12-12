@@ -304,7 +304,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.submit(qrSig=None).status_code, 403)
         first = self.submit().json()
         with patch.object(transaction_repo, "create", side_effect=transaction_repo.DuplicateSlot):
-            duplicate = self.submit()
+            duplicate = self.submit(t1Cash="999")
         self.assertEqual(duplicate.status_code, 409, duplicate.text)
         self.login(3)
         self.assertEqual(self.client.post(f"/api/transactions/{first['t1TID']}/verify").status_code, 200)
@@ -312,6 +312,39 @@ class IntegrationTests(unittest.TestCase):
                                          json={"reason": "แก้ไข", "byPid": 1}).json()["t1VoidBy"], 3)
         self.login()
         self.assertEqual(self.submit().status_code, 201)
+
+    def test_retried_submit_returns_the_saved_report(self):
+        """The first reply was lost (network drop / timeout) and the app sends the same report again."""
+        self.login()
+        first = self.submit(t1Note="ปิดร้านช้า")
+        self.assertEqual(first.status_code, 201, first.text)
+        with patch.object(transaction_repo, "create", side_effect=transaction_repo.DuplicateSlot):
+            retry = self.submit(t1Note="ปิดร้านช้า", t1Cash="100.250")
+            changed = self.submit(t1Note="ปิดร้านช้า", t1Transfer="5")
+            other_note = self.submit(t1Note="อื่น")
+        self.assertEqual(retry.status_code, 200, retry.text)
+        self.assertEqual(retry.json()["t1TID"], first.json()["t1TID"])
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.assertEqual(other_note.status_code, 409, other_note.text)
+        # the photo still attaches to the saved report after the retry
+        upload = self.client.post(f"/api/transactions/{retry.json()['t1TID']}/files",
+                                  files={"file": ("e.jpg", image_bytes(), "image/jpeg")})
+        self.assertEqual(upload.status_code, 201, upload.text)
+        self.assertEqual(len(self.client.get("/api/transactions/").json()), 1)
+        with self.session() as db:
+            self.assertEqual(db.scalar(select(Log).where(Log.l9Action == "create_retry")).l9RefID,
+                             first.json()["t1TID"])
+        # another person's report in the same slot is never handed back
+        self.login(2)
+        with patch.object(transaction_repo, "create", side_effect=transaction_repo.DuplicateSlot):
+            self.assertEqual(self.submit(t1Note="ปิดร้านช้า").status_code, 409)
+
+    def test_pymssql_gets_a_query_timeout(self):
+        from app.core import database
+        with patch.object(database.pymssql, "connect", return_value="conn") as connect:
+            self.assertEqual(database._create_conn(), "conn")
+        self.assertEqual(connect.call_args.kwargs["timeout"], settings.DB_QUERY_TIMEOUT)
+        self.assertGreater(settings.DB_QUERY_TIMEOUT, 0)
 
     def test_password_login_switch(self):
         from app.services.security import hash_password
