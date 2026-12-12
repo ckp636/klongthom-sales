@@ -381,6 +381,19 @@ test('staff history switches between report cards and a daily summary; report ca
   assert.equal(c.renderVals().historyViewIsList, true);
 });
 
+test('history date pills drop this year so the view switch fits on the same row', () => {
+  const { c } = setup();
+  form(c);
+  const year = c.bangkokDate().slice(0, 4);
+  const last = String(Number(year) - 1);
+  Object.assign(c.state, { historyDateFrom: `${last}-12-01`, historyDateTo: `${year}-01-15` });
+  const v = c.renderVals();
+  assert.equal(v.hfDateLabel, `1 ธ.ค. ${String(Number(last) + 543).slice(-2)}`);
+  assert.equal(v.htDateLabel, '15 ม.ค.');
+  Object.assign(c.state, { historyDateFrom: '', historyDateTo: '' });
+  assert.equal(c.renderVals().hfDateLabel, 'ทุกวัน');
+});
+
 test('user management: latest login first, role shown, only a real LINE ID counts as connected', () => {
   const { c } = setup();
   form(c);

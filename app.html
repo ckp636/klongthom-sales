@@ -329,15 +329,15 @@
               </div>
 
               <div style="font-size:12.5px; font-weight:700; color:#9AA39D; margin-bottom:6px;">กรองตามช่วงวันที่</div>
-              <div style="display:flex; align-items:center; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-                <div onClick="{{openHistoryPickerFrom}}" style="flex:none; background:#fff; border:1.5px solid #DDD5C4; border-radius:8px; padding:9px 10px; font-size:13px; font-weight:600; color:{{hfDateColor}}; cursor:pointer; white-space:nowrap;">{{hfDateLabel}}</div>
+              <div style="display:flex; align-items:center; gap:4px; margin-bottom:10px; flex-wrap:wrap;">
+                <div onClick="{{openHistoryPickerFrom}}" style="flex:none; background:#fff; border:1.5px solid #DDD5C4; border-radius:8px; padding:9px 8px; font-size:13px; font-weight:600; color:{{hfDateColor}}; cursor:pointer; white-space:nowrap;">{{hfDateLabel}}</div>
                 <div style="font-size:11px; color:#B3A98F; flex-shrink:0;">–</div>
-                <div onClick="{{openHistoryPickerTo}}" style="flex:none; background:#fff; border:1.5px solid #DDD5C4; border-radius:8px; padding:9px 10px; font-size:13px; font-weight:600; color:{{htDateColor}}; cursor:pointer; white-space:nowrap;">{{htDateLabel}}</div>
+                <div onClick="{{openHistoryPickerTo}}" style="flex:none; background:#fff; border:1.5px solid #DDD5C4; border-radius:8px; padding:9px 8px; font-size:13px; font-weight:600; color:{{htDateColor}}; cursor:pointer; white-space:nowrap;">{{htDateLabel}}</div>
                 <sc-if value="{{hasHistoryDateFilter}}" hint-placeholder-val="{{false}}">
-                  <div onClick="{{clearHistoryDateFilter}}" style="font-size:12px; font-weight:700; color:#0E7C66; cursor:pointer; flex-shrink:0; padding:9px 8px;">ล้าง</div>
+                  <div onClick="{{clearHistoryDateFilter}}" style="font-size:12px; font-weight:700; color:#0E7C66; cursor:pointer; flex-shrink:0; padding:9px 6px;">ล้าง</div>
                 </sc-if>
                 <div style="flex:1;"></div>
-                <div style="display:flex; gap:4px; background:#FAF6EF; padding:3px; border-radius:100px; flex-shrink:0;">
+                <div style="display:flex; gap:2px; background:#FAF6EF; padding:2px; border-radius:100px; flex-shrink:0;">
                   <div style="{{historyViewListStyle}}" onClick="{{setHistoryViewList}}">รายการ</div>
                   <div style="{{historyViewDailyStyle}}" onClick="{{setHistoryViewDaily}}">รายวัน</div>
                 </div>
@@ -2399,6 +2399,14 @@ class Component extends DCLogic {
       const [y2, m2, d2] = iso.split('-');
       return `${Number(d2)} ${this.THAI_MONTHS_SHORT[Number(m2)-1]} ${Number(y2)+543}`;
     };
+    // Date filter pills: drop the year when it is this year (keeps the view switch on the same row on a phone)
+    const thisYear = this.bangkokDate().slice(0, 4);
+    const fmtDatePill = (iso) => {
+      if (!iso) return 'ทุกวัน';
+      const [y2, m2, d2] = iso.split('-');
+      const label = `${Number(d2)} ${this.THAI_MONTHS_SHORT[Number(m2)-1]}`;
+      return y2 === thisYear ? label : `${label} ${String(Number(y2) + 543).slice(-2)}`;
+    };
     const fmtDateShort = (iso) => {
       if (!iso) return 'ทุกวัน';
       const [, m2, d2] = iso.split('-');
@@ -2623,8 +2631,8 @@ class Component extends DCLogic {
       historyPickerNextMonth: this.historyPickerNextMonth,
       showHistoryPicker: !!pickerOpen,
       calMonthLabel, calDayHeaders, calendarDays,
-      hfDateLabel: fmtDateDisp(s.historyDateFrom),
-      htDateLabel: fmtDateDisp(s.historyDateTo),
+      hfDateLabel: fmtDatePill(s.historyDateFrom),
+      htDateLabel: fmtDatePill(s.historyDateTo),
       hfDateColor: s.historyDateFrom ? '#1E2A26' : '#B3A98F',
       htDateColor: s.historyDateTo ? '#1E2A26' : '#B3A98F',
       employeeOptions,
@@ -2638,8 +2646,8 @@ class Component extends DCLogic {
       historyViewIsList: s.historyView !== 'daily', historyViewIsDaily: s.historyView === 'daily',
       setHistoryViewList: () => this.setHistoryView('list'),
       setHistoryViewDaily: () => this.setHistoryView('daily'),
-      historyViewListStyle: `padding:8px 12px; border-radius:100px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView !== 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView !== 'daily' ? '#fff' : '#4E5854'};`,
-      historyViewDailyStyle: `padding:8px 12px; border-radius:100px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView === 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView === 'daily' ? '#fff' : '#4E5854'};`,
+      historyViewListStyle: `padding:8px 10px; border-radius:100px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView !== 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView !== 'daily' ? '#fff' : '#4E5854'};`,
+      historyViewDailyStyle: `padding:8px 10px; border-radius:100px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; background:${s.historyView === 'daily' ? '#0E7C66' : 'transparent'}; color:${s.historyView === 'daily' ? '#fff' : '#4E5854'};`,
 
       detailEmployee: sh.employee || '', hasDetailNotice: !!s.detailNotice, detailNotice: s.detailNotice,
       hasHistoryNotice: !!s.historyNotice, historyNotice: s.historyNotice,
